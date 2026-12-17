@@ -120,6 +120,11 @@ export interface AttachmentInfo {
 
 export type CwdKind = 'git' | 'parent' | 'common';
 
+export interface PetPackHit {
+  path: string;
+  is_zip: boolean;
+}
+
 export interface FeedContext {
   attachments: AttachmentInfo[];
   cwd: string;
@@ -128,7 +133,7 @@ export interface FeedContext {
   /** Cross-repo / no-git note shown in the HUD top bar. */
   warning: string | null;
   /** Set when the dropped item is a skin pack and was installed instead of fed. */
-  petpack: PetInfo | null;
+  petpack: PetPackHit | null;
 }
 
 export type Adapter =
@@ -254,19 +259,17 @@ export interface McpStatus {
   tools: string[];
 }
 
-export interface GeneralConfig {
-  active_pet: string;
-  eye_tracking: boolean;
-  sleep: boolean;
-}
-
+/** Flat mirror of the Rust `AppConfigView` command return. */
 export interface AppConfigView {
   path: string;
   schema_version: number;
-  general: GeneralConfig;
+  active_pet: string;
+  eye_tracking: boolean;
+  sleep: boolean;
   agents_default: string;
   permission_mode: string;
   quick_actions: QuickAction[];
+  hotkey: string;
 }
 
 export interface CursorSample {

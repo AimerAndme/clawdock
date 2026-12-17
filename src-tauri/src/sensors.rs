@@ -138,18 +138,19 @@ fn tick(app: &AppHandle, last_pos: Option<(f64, f64)>) -> Option<bool> {
     let w = size.width as f64 / scale;
     let h = size.height as f64 / scale;
 
-    let cell = w / crate::bitmask::SIZE as f64;
+    let cellx = w / crate::bitmask::SIZE as f64;
+    let celly = h / crate::bitmask::SIZE as f64;
     let hit_direct = {
         let mask = state.mask.lock().unwrap();
         (lx >= 0.0 && ly >= 0.0 && lx < w && ly < h)
             && mask.hit(
-                (lx / cell).clamp(0.0, 63.0) as u32,
-                (ly / cell).clamp(0.0, 63.0) as u32,
+                (lx / cellx).clamp(0.0, 63.0) as u32,
+                (ly / celly).clamp(0.0, 63.0) as u32,
             )
     };
     let aura_hit = {
         let mask = state.mask.lock().unwrap();
-        mask.hit_padded(lx, ly, crate::window::DRAG_AURA_PAD, cell)
+        mask.hit_padded(lx, ly, crate::window::DRAG_AURA_PAD, cellx.min(celly))
     };
     let dragging = buttons::left_button_down();
 
@@ -169,7 +170,9 @@ fn tick(app: &AppHandle, last_pos: Option<(f64, f64)>) -> Option<bool> {
         let _ = pet.emit("pet://drag-hover", serde_json::json!({ "active": false }));
     }
 
-    if hit_direct {
+    if hit_direct || interactive {
+        // Always report when interactive so the pet can keep looking at the
+        // cursor; when click-through, the pet holds its last look target.
         let _ = pet.emit(
             "pet://cursor",
             serde_json::json!({

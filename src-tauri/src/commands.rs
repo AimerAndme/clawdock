@@ -304,6 +304,19 @@ fn send_prompt_sync(
     let cfg = state.config_snapshot();
     let spec = provider_spec(&cfg, &req.provider)?;
 
+    // The CLI must start in a real directory — fall back to $HOME when the
+    // HUD sent a placeholder (~) or a stale path.
+    let cwd = {
+        let candidate = req.cwd.trim();
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+        if candidate.is_empty() || candidate == "~" || !std::path::Path::new(candidate).is_dir() {
+            home
+        } else {
+            candidate.to_string()
+        }
+    };
+    let req = PromptRequest { cwd, ..req };
+
     let sid = req.session_id.clone().unwrap_or_else(|| {
         uuid::Uuid::new_v4().to_string()
     });
