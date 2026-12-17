@@ -11,6 +11,7 @@ import { syncBitmask } from './hitbox';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { SvgRig2DRenderer } from './renderer/SvgRig2DRenderer';
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -47,7 +48,6 @@ export function PetStage() {
         console.error('renderer mount failed, falling back to svg rig:', err);
         // graceful degradation: same params on the built-in rig
         try {
-          const { SvgRig2DRenderer } = await import('./renderer/SvgRig2DRenderer');
           if (disposed || !hostRef.current) return;
           const fallback = new SvgRig2DRenderer();
           fallback.onBitmask = (mask) => syncBitmask(mask);

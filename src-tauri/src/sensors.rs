@@ -49,6 +49,8 @@ pub struct SensorState {
     pub mask: Mutex<Bitmask>,
     /// Do-not-disturb: pet is fully click-through and stops tracking.
     pub sleep: AtomicBool,
+    /// Last ignore state we applied — only flip on change (IPC hygiene).
+    pub last_ignore: Mutex<bool>,
 }
 
 impl SensorState {
@@ -56,6 +58,7 @@ impl SensorState {
         Self {
             mask: Mutex::new(Bitmask::default()),
             sleep: AtomicBool::new(false),
+            last_ignore: Mutex::new(true),
         }
     }
 }
@@ -117,7 +120,11 @@ fn tick(app: &AppHandle, last_pos: Option<(f64, f64)>) -> Option<bool> {
 
     // Sleep mode (免打扰): full click-through, no tracking.
     if state.sleep.load(Ordering::Relaxed) {
-        let _ = pet.set_ignore_cursor_events(true);
+        let mut last = state.last_ignore.lock().unwrap();
+        if !*last {
+            *last = true;
+            let _ = pet.set_ignore_cursor_events(true);
+        }
         return Some(moved);
     }
 
@@ -160,7 +167,14 @@ fn tick(app: &AppHandle, last_pos: Option<(f64, f64)>) -> Option<bool> {
     //     (pre-emptive un-pierce so FileDrop lands on the pet);
     //   - otherwise → click-through to whatever is underneath.
     let interactive = hit_direct || (dragging && aura_hit);
-    let _ = pet.set_ignore_cursor_events(!interactive);
+    {
+        let mut last = state.last_ignore.lock().unwrap();
+        let desired = !interactive;
+        if *last != desired {
+            *last = desired;
+            let _ = pet.set_ignore_cursor_events(desired);
+        }
+    }
 
     if dragging && aura_hit && !AURA_ACTIVE.load(Ordering::Relaxed) {
         AURA_ACTIVE.store(true, Ordering::Relaxed);
