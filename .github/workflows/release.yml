@@ -1,0 +1,79 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS Universal (aarch64 + x86_64 in one .dmg/.app)
+          - platform: macos-latest
+            rust-targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
+            args: '--target aarch64-apple-darwin --target x86_64-apple-darwin'
+          # Windows x64 (.msi + NSIS .exe)
+          - platform: windows-latest
+            rust-targets: 'x86_64-pc-windows-msvc'
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Node toolchain
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build & publish (tauri-action)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          # Ad-hoc re-sign on macOS so Apple-Silicon users get no "damaged"
+          # Gatekeeper prompt and the updater can replace the .app in place.
+          APPLE_SIGNING_IDENTITY: '-'
+          # Minisign key for updater artifacts (generate once with
+          #   npx @tauri-apps/cli signer generate -w ~/.tauri/pet-agent.key
+          # and store the private key + password as repo secrets).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'pet-agent ${{ github.ref_name }}'
+          releaseBody: 'See the assets to download this version and install.'
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+          # Generates/updates latest.json next to the release assets so the
+          # in-app updater can discover this build.
+          includeUpdaterJson: true
+
+      - name: Ad-hoc codesign verification note (macOS)
+        if: matrix.platform == 'macos-latest'
+        run: |
+          echo "Built with codesign --force --deep --sign - (ad-hoc) via APPLE_SIGNING_IDENTITY."
+          echo "Homebrew Cask users should install with --no-quarantine."
