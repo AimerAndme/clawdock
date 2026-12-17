@@ -1,0 +1,33 @@
+# ---- Node / Vite ----
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Tauri / Rust ----
+src-tauri/target/
+src-tauri/gen/schemas/*.json
+src-tauri/gen/schemas/*.toml
+# Local-only cargo configuration (e.g. registry mirrors); never commit
+.cargo/
+
+# ---- IDE / OS ----
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Secrets: updater signing keys must never be committed ----
+*.key
+*.key.pub
+!*.pub.go
+.env
+.env.*
+pet-agent.key

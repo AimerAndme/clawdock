@@ -1,0 +1,82 @@
+[package]
+name = "pet-agent"
+version = "0.1.0"
+description = "Desktop Agent Dock + Companion — a resident desktop pet fronting local Agent CLIs"
+authors = ["pet-agent contributors"]
+license = "MIT"
+repository = "https://github.com/OWNER/pet-agent"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[lib]
+name = "pet_agent_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.1", features = ["macos-private-api", "tray-icon", "image-png", "image-ico"] }
+tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-clipboard-manager = "2"
+
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+which = "8.0.7"
+uuid = { version = "1.29.3", features = ["v4"] }
+thiserror = "2.0.21"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt", "ansi"] }
+tiny_http = "0.12.0"
+tempfile = "3"
+url = "2.5.4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", features = ["NSGeometry", "NSString", "NSArray", "NSThread"] }
+objc2-app-kit = { version = "0.3.2", features = [
+  "NSApplication",
+  "NSEvent",
+  "NSPanel",
+  "NSResponder",
+  "NSScreen",
+  "NSView",
+  "NSWindow",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[dependencies.zip]
+version = "9.9.0"
+default-features = false
+features = ["deflate"]
+
+[dev-dependencies]
+
+[features]
+# Used by `tauri build` / `tauri dev`. DO NOT REMOVE.
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# Size-first release profile (TECHNICAL_DESIGN.md §6.6: .dmg < 8MB)
+lto = true
+codegen-units = 1
+opt-level = "z"
+strip = true
+incremental = false
+debug = false

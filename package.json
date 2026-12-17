@@ -1,0 +1,33 @@
+{
+  "name": "pet-agent",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Desktop Agent Dock + Companion — a resident desktop pet that fronts local Agent CLIs (Claude Code / Codex / Antigravity / WorkBuddy) in read-only mode.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "tauri": "tauri",
+    "icons": "node scripts/gen-icons.mjs",
+    "icons:icns": "node scripts/gen-icons.mjs && node scripts/gen-icns.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^24.19.5",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8"
+  }
+}
