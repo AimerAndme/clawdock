@@ -16,6 +16,7 @@ import type {
   QuickAction,
   Reminder,
   SessionInfo,
+  SettingsUpdate,
   Todo,
   UpdateStatus,
 } from '../../shared/types';
@@ -38,6 +39,9 @@ export interface PromptPayload {
 
 export const api = {
   getAppConfig: () => invoke<AppConfigView>('get_app_config'),
+  updateSettings: (patch: SettingsUpdate) => invoke<AppConfigView>('update_settings', { patch }),
+  openConfigFile: () => invoke<void>('open_config_file'),
+  setSleep: (sleep: boolean) => invoke<void>('set_sleep', { sleep }),
   getPets: () => invoke<PetInfo[]>('get_pets'),
   getActivePet: () => invoke<PetInfo>('get_active_pet'),
   setActivePet: (petId: string) => invoke<PetInfo>('set_active_pet', { petId }),
@@ -81,6 +85,8 @@ export const events = {
     listen('hud://refresh-tasks', () => fn()),
   onUpdateStatus: (fn: (s: UpdateStatus) => void): Promise<UnlistenFn> =>
     listen<UpdateStatus>('update://status', (ev) => fn(ev.payload)),
+  onOpenView: (fn: (view: string) => void): Promise<UnlistenFn> =>
+    listen<string>('hud://open-view', (ev) => fn(ev.payload)),
 };
 
 export type { QuickAction };

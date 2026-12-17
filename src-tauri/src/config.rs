@@ -361,6 +361,122 @@ pub fn load_or_init() -> Config {
     }
 }
 
+/// Escape a string as a TOML basic string literal.
+fn toml_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Patch `(section, key, toml_value_literal)` entries in an existing TOML text
+/// while preserving all comments and untouched keys/sections.
+pub fn patch_toml_entries(raw: &str, patches: &[(&str, &str, String)]) -> String {
+    let mut lines: Vec<String> = raw.lines().map(|l| l.to_string()).collect();
+
+    for (section, key, val_lit) in patches {
+        let header = format!("[{section}]");
+        let mut sec_start: Option<usize> = None;
+        let mut sec_end: usize = lines.len();
+
+        for (i, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') && !trimmed.starts_with("[[") {
+                if sec_start.is_some() {
+                    sec_end = i;
+                    break;
+                }
+                if trimmed == header {
+                    sec_start = Some(i);
+                }
+            } else if trimmed.starts_with("[[") && sec_start.is_some() {
+                sec_end = i;
+                break;
+            }
+        }
+
+        if let Some(start) = sec_start {
+            let mut replaced = false;
+            for line in &mut lines[(start + 1)..sec_end] {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with('#') || trimmed.is_empty() {
+                    continue;
+                }
+                if let Some((lhs, _)) = trimmed.split_once('=') {
+                    if lhs.trim() == *key {
+                        *line = format!("{key} = {val_lit}");
+                        replaced = true;
+                        break;
+                    }
+                }
+            }
+            if !replaced {
+                // Insert before trailing blank lines at the end of the section.
+                let mut insert_at = sec_end;
+                while insert_at > start + 1 && lines[insert_at - 1].trim().is_empty() {
+                    insert_at -= 1;
+                }
+                lines.insert(insert_at, format!("{key} = {val_lit}"));
+            }
+        } else {
+            if !lines.is_empty() && !lines.last().unwrap().trim().is_empty() {
+                lines.push(String::new());
+            }
+            lines.push(header);
+            lines.push(format!("{key} = {val_lit}"));
+        }
+    }
+
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+/// Persist user-editable Settings fields back to `~/.pet-agent/config.toml`
+/// without destroying comments or hand-edited sections.
+pub fn save_settings_to_file(path: &std::path::Path, cfg: &Config) -> Result<(), String> {
+    let raw = std::fs::read_to_string(path).unwrap_or_else(|_| {
+        let serialized = toml::to_string_pretty(cfg).unwrap_or_default();
+        format!("{}{}", DEFAULT_HEADER, serialized)
+    });
+
+    let patches: Vec<(&str, &str, String)> = vec![
+        ("general", "active_pet", toml_string(&cfg.general.active_pet)),
+        ("general", "hotkey_toggle", toml_string(&cfg.general.hotkey_toggle)),
+        ("general", "eye_tracking", cfg.general.eye_tracking.to_string()),
+        ("agents", "default", toml_string(&cfg.agents.default)),
+        ("agents.providers.cc", "enabled", cfg.agents.providers.cc.enabled.to_string()),
+        ("agents.providers.cc", "bin", toml_string(&cfg.agents.providers.cc.bin)),
+        ("agents.providers.codex", "enabled", cfg.agents.providers.codex.enabled.to_string()),
+        ("agents.providers.codex", "bin", toml_string(&cfg.agents.providers.codex.bin)),
+        ("agents.providers.antigravity", "enabled", cfg.agents.providers.antigravity.enabled.to_string()),
+        ("agents.providers.antigravity", "bin", toml_string(&cfg.agents.providers.antigravity.bin)),
+        ("agents.providers.workbuddy", "enabled", cfg.agents.providers.workbuddy.enabled.to_string()),
+        ("agents.providers.workbuddy", "bin", toml_string(&cfg.agents.providers.workbuddy.bin)),
+        ("updater", "github_proxy", toml_string(&cfg.updater.github_proxy)),
+        ("mcp", "enabled", cfg.mcp.enabled.to_string()),
+        ("mcp", "port", cfg.mcp.port.to_string()),
+    ];
+
+    let updated = patch_toml_entries(&raw, &patches);
+    // Validate that the patched TOML still parses cleanly before writing.
+    toml::from_str::<Config>(&updated).map_err(|e| format!("配置序列化校验失败: {e}"))?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(path, updated).map_err(|e| format!("写入 config.toml 失败: {e}"))
+}
+
 fn default_config() -> Config {
     let mut cfg = Config::default();
     cfg.schema_version = SCHEMA_VERSION;
@@ -454,5 +570,36 @@ prompt = "review the diff"
         let again: Config = toml::from_str(&raw).unwrap();
         assert_eq!(again.general.active_pet, cfg.general.active_pet);
         assert_eq!(again.mcp.port, cfg.mcp.port);
+    }
+
+    #[test]
+    fn patch_toml_preserves_comments_and_updates_values() {
+        let raw = r#"# User top comment
+schema_version = 1
+
+[general]
+# Keep my pet note
+active_pet = "guangxi-dog"
+eye_tracking = true
+
+[updater]
+github_proxy = ""
+"#;
+        let out = patch_toml_entries(
+            raw,
+            &[
+                ("general", "active_pet", "\"siamese-cat\"".into()),
+                ("general", "eye_tracking", "false".into()),
+                ("updater", "github_proxy", "\"https://ghfast.top/\"".into()),
+                ("mcp", "port", "8899".into()),
+            ],
+        );
+        assert!(out.contains("# User top comment"));
+        assert!(out.contains("# Keep my pet note"));
+        let parsed: Config = toml::from_str(&out).unwrap();
+        assert_eq!(parsed.general.active_pet, "siamese-cat");
+        assert!(!parsed.general.eye_tracking);
+        assert_eq!(parsed.updater.github_proxy, "https://ghfast.top/");
+        assert_eq!(parsed.mcp.port, 8899);
     }
 }

@@ -11,9 +11,11 @@ import type {
   DoctorReport,
   FeedContext,
   McpStatus,
+  PetInfo,
   ProviderStatus,
   QuickAction,
   Reminder,
+  SettingsUpdate,
   Todo,
   UpdateStatus,
 } from '../../shared/types';
@@ -21,9 +23,10 @@ import { api, events, type PromptResult } from './api';
 import { ChatView, StatusBar, type ChatTurn } from './ChatView';
 import { TaskView } from './TaskView';
 import { DoctorView } from './DoctorView';
+import { SettingsView } from './SettingsView';
 import { CommandInput, parseSlash } from './CommandInput';
 
-type View = 'chat' | 'tasks' | 'doctor';
+type View = 'chat' | 'tasks' | 'doctor' | 'settings';
 
 const HOME_FALLBACK = '~';
 
@@ -32,6 +35,7 @@ let turnSeq = 1;
 export function App() {
   const [view, setView] = useState<View>('chat');
   const [config, setConfig] = useState<AppConfigView | null>(null);
+  const [pets, setPets] = useState<PetInfo[]>([]);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [providerId, setProviderId] = useState('cc');
   const [turns, setTurns] = useState<ChatTurn[]>([]);
@@ -79,6 +83,7 @@ export function App() {
       setConfig(cfg);
       setProviderId(cfg.agents_default || 'cc');
     });
+    void api.getPets().then(setPets);
     void api.getProviderStatuses().then(setProviders);
     refreshTasks();
     void api.checkUpdate().then((s: UpdateStatus) => {
@@ -116,7 +121,21 @@ export function App() {
           void handleDrop(ev.payload);
         }),
       );
-    });
+      unlisteners.push(
+        await events.onOpenView((target) => {
+          if (target === 'settings' || target === 'tasks' || target === 'doctor' || target === 'chat') {
+            setView(target);
+            if (target === 'settings') {
+              void api.getAppConfig().then(setConfig);
+              void api.getPets().then(setPets);
+              void api.getProviderStatuses().then(setProviders);
+            } else if (target === 'doctor') {
+              void api.runDoctor().then(setDoctor);
+            }
+          }
+        }),
+      );
+    })();
     return () => {
       for (const u of unlisteners) u();
     };
@@ -284,12 +303,19 @@ export function App() {
           setView('doctor');
           void api.runDoctor().then(setDoctor);
         },
+        onSettings: () => {
+          setView('settings');
+          void api.getAppConfig().then(setConfig);
+          void api.getPets().then(setPets);
+          void api.getProviderStatuses().then(setProviders);
+        },
         onUpdate: () => void runUpdate(),
         onHelp: () =>
           pushSystem(
             [
               '/t <内容>      添加待办（/t 直接回车打开清单）',
               '/r <时间> <内容>  提醒：25m · 2h · 17:30 · daily 09:00',
+              '/settings      打开设置面板（/config 同效）',
               '/doctor        环境自检（PATH / CLI / SQLite / 更新源）',
               '/update        检查并安装更新',
               '/pet [id]      切换宠物皮肤',
@@ -421,10 +447,73 @@ export function App() {
     ? `@${feed.attachments.length} 个文件 · cwd ${feed.cwd.replace(/^\/Users\/[^/]+/, '~')} · 1/2/3 快捷动作`
     : (config ? `Alt+Space 唤出/收起 · Esc 隐藏 · 当前 ${config.active_pet}` : null);
 
+  const openTab = useCallback((next: View) => {
+    setView(next);
+    if (next === 'doctor') {
+      void api.runDoctor().then(setDoctor);
+    } else if (next === 'settings') {
+      void api.getAppConfig().then(setConfig);
+      void api.getPets().then(setPets);
+      void api.getProviderStatuses().then(setProviders);
+    } else if (next === 'tasks') {
+      refreshTasks();
+    }
+  }, [refreshTasks]);
+
+  const saveSettings = useCallback(async (patch: SettingsUpdate) => {
+    const updated = await api.updateSettings(patch);
+    setConfig(updated);
+    if (patch.agents_default) setProviderId(updated.agents_default);
+    void api.getProviderStatuses().then(setProviders);
+    setToast('✓ 设置已保存');
+    setTimeout(() => setToast(null), 1500);
+  }, []);
+
+  const pendingTodos = todos.filter((t) => !t.done).length;
   const qa = config?.quick_actions ?? [];
 
   return (
     <div class="hud-shell hud-anim flex h-full w-full flex-col overflow-hidden">
+      {/* Minimalist geek top navigation bar */}
+      <div class="flex h-7 shrink-0 items-center justify-between border-b border-[#1a212b] bg-[#0b0f14]/90 px-2.5 text-[11px]">
+        <div class="flex items-center gap-1">
+          {(
+            [
+              ['chat', '对话'],
+              ['tasks', pendingTodos > 0 ? `待办 (${pendingTodos})` : '待办'],
+              ['doctor', '诊断'],
+              ['settings', '设置'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              class={`rounded px-2 py-0.5 transition-colors ${
+                view === id
+                  ? 'bg-[#17202b] text-[#e6edf3]'
+                  : 'text-[#6e7b8b] hover:text-[#c9d3df]'
+              }`}
+              onClick={() => openTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div class="flex items-center gap-2">
+          {mcp?.running && (
+            <span class="font-mono text-[9.5px] text-[#4a5560]">
+              mcp :{mcp.url?.split(':').pop()}
+            </span>
+          )}
+          <button
+            class="rounded px-1 text-[#5c6875] hover:text-[#e6edf3]"
+            title="收起 (Esc)"
+            onClick={() => void api.hideHud()}
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
       {banner && (
         <div class="flex items-center gap-2 border-b border-[#3a3320] bg-[#1e1a10] px-3 py-1.5 text-[12px] text-[#e5b567]">
           <span>⏰</span>
@@ -471,6 +560,23 @@ export function App() {
         />
       )}
       {view === 'doctor' && (doctor ? <DoctorView sections={doctor.sections} /> : <div class="p-3 text-[12px] text-[#5c6875]">诊断中…</div>)}
+      {view === 'settings' &&
+        (config ? (
+          <SettingsView
+            config={config}
+            pets={pets}
+            providers={providers}
+            onSave={saveSettings}
+            onOpenConfig={() => void api.openConfigFile()}
+            onRefreshProviders={() => {
+              void api.getProviderStatuses().then(setProviders);
+              setToast('已重新检测 CLI');
+              setTimeout(() => setToast(null), 1200);
+            }}
+          />
+        ) : (
+          <div class="p-3 text-[12px] text-[#5c6875]">加载设置中…</div>
+        ))}
 
       <StatusBar
         providerId={providerId}
@@ -500,11 +606,6 @@ export function App() {
       {toast && (
         <div class="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 rounded border border-[#232b36] bg-[#161b23] px-3 py-1 text-[11px] text-[#9ecbff]">
           {toast}
-        </div>
-      )}
-      {mcp?.running && view === 'chat' && turns.length === 0 && (
-        <div class="absolute right-2 top-2 rounded border border-[#1a212b] px-1.5 py-0.5 text-[9.5px] text-[#4a5560]">
-          mcp :{mcp.url?.split(':').pop()}
         </div>
       )}
     </div>

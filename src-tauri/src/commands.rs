@@ -39,6 +39,15 @@ impl AppState {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
+pub struct ProviderConfigItem {
+    pub id: String,
+    pub enabled: bool,
+    pub bin: String,
+    pub adapter: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub struct AppConfigView {
     pub path: String,
     pub schema_version: u64,
@@ -49,6 +58,32 @@ pub struct AppConfigView {
     pub permission_mode: String,
     pub quick_actions: Vec<crate::config::QuickAction>,
     pub hotkey: String,
+    pub github_proxy: String,
+    pub mcp_enabled: bool,
+    pub mcp_port: u16,
+    pub providers: Vec<ProviderConfigItem>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ProviderPatch {
+    pub id: String,
+    pub enabled: bool,
+    pub bin: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct SettingsUpdate {
+    pub active_pet: Option<String>,
+    pub eye_tracking: Option<bool>,
+    pub sleep: Option<bool>,
+    pub hotkey: Option<String>,
+    pub agents_default: Option<String>,
+    pub github_proxy: Option<String>,
+    pub mcp_enabled: Option<bool>,
+    pub mcp_port: Option<u16>,
+    pub providers: Option<Vec<ProviderPatch>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -146,14 +181,23 @@ pub fn provider_spec(cfg: &Config, id: &str) -> Result<ProviderSpec, String> {
 /* Config / pets                                                       */
 /* ------------------------------------------------------------------ */
 
-#[tauri::command]
-pub fn get_app_config(app: AppHandle, state: State<'_, Arc<AppState>>) -> AppConfigView {
-    let cfg = state.config_snapshot();
+fn build_config_view(app: &AppHandle, cfg: &Config) -> AppConfigView {
     let ui = crate::window::UiState::load();
     let sleep = app
         .try_state::<SensorState>()
         .map(|s| s.sleep.load(std::sync::atomic::Ordering::Relaxed))
         .unwrap_or(false);
+    let providers = ["cc", "codex", "antigravity", "workbuddy"]
+        .into_iter()
+        .filter_map(|id| {
+            cfg.provider(id).map(|p| ProviderConfigItem {
+                id: id.to_string(),
+                enabled: p.enabled,
+                bin: p.bin.clone(),
+                adapter: p.adapter.clone(),
+            })
+        })
+        .collect();
     AppConfigView {
         path: crate::config::dirs().config.to_string_lossy().to_string(),
         schema_version: cfg.schema_version,
@@ -166,7 +210,147 @@ pub fn get_app_config(app: AppHandle, state: State<'_, Arc<AppState>>) -> AppCon
         permission_mode: cfg.permission.mode.clone(),
         quick_actions: cfg.quick_actions(),
         hotkey: cfg.general.hotkey_toggle.clone(),
+        github_proxy: cfg.updater.github_proxy.clone(),
+        mcp_enabled: cfg.mcp.enabled,
+        mcp_port: cfg.mcp.port,
+        providers,
     }
+}
+
+#[tauri::command]
+pub fn get_app_config(app: AppHandle, state: State<'_, Arc<AppState>>) -> AppConfigView {
+    let cfg = state.config_snapshot();
+    build_config_view(&app, &cfg)
+}
+
+#[tauri::command]
+pub fn update_settings(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    patch: SettingsUpdate,
+) -> Result<AppConfigView, String> {
+    let mut cfg = state.config.lock().unwrap();
+
+    if let Some(pet_id) = &patch.active_pet {
+        if let Some((manifest, origin)) = crate::pets::find_manifest(pet_id) {
+            cfg.general.active_pet = pet_id.clone();
+            let mut ui = crate::window::UiState::load();
+            ui.active_pet = Some(pet_id.clone());
+            ui.save();
+            let _ = app.emit(
+                "pet://set-pet",
+                serde_json::json!({
+                    "manifest": manifest,
+                    "origin": origin,
+                    "dir": serde_json::Value::Null,
+                }),
+            );
+        } else {
+            return Err(format!("未找到宠物皮肤: {pet_id}"));
+        }
+    }
+
+    if let Some(eye) = patch.eye_tracking {
+        cfg.general.eye_tracking = eye;
+        if let Some(sensor) = app.try_state::<SensorState>() {
+            sensor
+                .eye_tracking
+                .store(eye, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    if let Some(hotkey) = patch.hotkey {
+        let trimmed = hotkey.trim().to_string();
+        if !trimmed.is_empty() {
+            cfg.general.hotkey_toggle = trimmed;
+        }
+    }
+
+    if let Some(def_agent) = patch.agents_default {
+        if !def_agent.trim().is_empty() {
+            cfg.agents.default = def_agent.trim().to_string();
+        }
+    }
+
+    if let Some(proxy) = patch.github_proxy {
+        cfg.updater.github_proxy = proxy.trim().to_string();
+    }
+
+    if let Some(mcp_enabled) = patch.mcp_enabled {
+        cfg.mcp.enabled = mcp_enabled;
+    }
+
+    if let Some(mcp_port) = patch.mcp_port {
+        if mcp_port >= 1024 {
+            cfg.mcp.port = mcp_port;
+        } else {
+            return Err("MCP 端口需在 1024..65535 之间".into());
+        }
+    }
+
+    if let Some(provs) = patch.providers {
+        for p in provs {
+            let slot = match p.id.as_str() {
+                "cc" => Some(&mut cfg.agents.providers.cc),
+                "codex" => Some(&mut cfg.agents.providers.codex),
+                "antigravity" => Some(&mut cfg.agents.providers.antigravity),
+                "workbuddy" => Some(&mut cfg.agents.providers.workbuddy),
+                _ => None,
+            };
+            if let Some(target) = slot {
+                target.enabled = p.enabled;
+                target.bin = p.bin.trim().to_string();
+            }
+        }
+    }
+
+    crate::config::save_settings_to_file(&crate::config::dirs().config, &cfg)?;
+    let snapshot = cfg.clone();
+    drop(cfg);
+
+    if let Some(sleep) = patch.sleep {
+        crate::sensor_set_sleep(&app, sleep);
+        if let Ok(guard) = state.tray_sleep.lock() {
+            if let Some(item) = guard.as_ref() {
+                let _ = item.set_checked(sleep);
+            }
+        }
+    }
+
+    Ok(build_config_view(&app, &snapshot))
+}
+
+#[tauri::command]
+pub fn open_config_file() -> Result<(), String> {
+    let path = &crate::config::dirs().config;
+    if !path.exists() {
+        let _ = crate::config::load_or_init();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| format!("打开 config.toml 失败: {e}"))?;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd.exe")
+            .args(["/C", "start", ""])
+            .arg(path)
+            .creation_flags(crate::agents::proc::CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("打开 config.toml 失败: {e}"))?;
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| format!("打开 config.toml 失败: {e}"))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

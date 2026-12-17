@@ -73,6 +73,8 @@ pub fn run() {
         .manage(sensors::SensorState::new(eye_tracking_init))
         .invoke_handler(tauri::generate_handler![
             commands::get_app_config,
+            commands::update_settings,
+            commands::open_config_file,
             commands::get_pets,
             commands::get_active_pet,
             commands::set_active_pet,
@@ -210,6 +212,7 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
     let pet_menu = pet_submenu.build()?;
 
     let hud_item = MenuItem::with_id(app, "hud", "唤出 HUD (Alt+Space)", true, None::<&str>)?;
+    let settings_item = MenuItem::with_id(app, "settings", "设置…", true, None::<&str>)?;
     let sleep_item = CheckMenuItem::with_id(app, "sleep", "免打扰 Sleep", true, false, None::<&str>)?;
     let update_item = MenuItem::with_id(app, "update", "检查更新", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
@@ -218,6 +221,7 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         .item(&pet_menu)
         .separator()
         .item(&hud_item)
+        .item(&settings_item)
         .item(&sleep_item)
         .separator()
         .item(&PredefinedMenuItem::separator(app)?)
@@ -238,6 +242,11 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             let id = event.id().as_ref();
             match id {
                 "hud" => commands::toggle_hud(app),
+                "settings" => {
+                    use tauri::Emitter;
+                    commands::show_hud(app.clone());
+                    let _ = app.emit("hud://open-view", "settings");
+                }
                 "sleep" => {
                     let app_state = app.state::<Arc<AppState>>();
                     let now_on = {
@@ -295,12 +304,12 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
     let tray = builder.build(app)?;
     // keep the sleep checkbox handle for command-side syncing
     let app_state = app.state::<Arc<AppState>>();
-    *app_state.tray_sleep.lock().unwrap() = None;
+    *app_state.tray_sleep.lock().unwrap() = Some(sleep_item);
     let _ = tray;
     Ok(())
 }
 
-fn sensor_set_sleep(app: &tauri::AppHandle, sleep: bool) {
+pub(crate) fn sensor_set_sleep(app: &tauri::AppHandle, sleep: bool) {
     if let Some(sensor) = app.try_state::<sensors::SensorState>() {
         sensor.sleep.store(sleep, std::sync::atomic::Ordering::Relaxed);
     }

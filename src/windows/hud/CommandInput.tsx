@@ -9,6 +9,7 @@ export interface SlashHandlers {
   onTodo: (content: string | null) => void;
   onReminder: (expr: string, message: string) => void;
   onDoctor: () => void;
+  onSettings: () => void;
   onUpdate: () => void;
   onHelp: () => void;
   onPet: (petId: string | null) => void;
@@ -46,6 +47,10 @@ export function parseSlash(raw: string, h: SlashHandlers): boolean {
     }
     case '/doctor':
       h.onDoctor();
+      return true;
+    case '/settings':
+    case '/config':
+      h.onSettings();
       return true;
     case '/update':
       h.onUpdate();

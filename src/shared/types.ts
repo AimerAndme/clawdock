@@ -259,6 +259,13 @@ export interface McpStatus {
   tools: string[];
 }
 
+export interface ProviderConfigItem {
+  id: string;
+  enabled: boolean;
+  bin: string;
+  adapter: string;
+}
+
 /** Flat mirror of the Rust `AppConfigView` command return. */
 export interface AppConfigView {
   path: string;
@@ -270,6 +277,28 @@ export interface AppConfigView {
   permission_mode: string;
   quick_actions: QuickAction[];
   hotkey: string;
+  github_proxy: string;
+  mcp_enabled: boolean;
+  mcp_port: number;
+  providers: ProviderConfigItem[];
+}
+
+export interface ProviderPatch {
+  id: string;
+  enabled: boolean;
+  bin: string;
+}
+
+export interface SettingsUpdate {
+  active_pet?: string;
+  eye_tracking?: boolean;
+  sleep?: boolean;
+  hotkey?: string;
+  agents_default?: string;
+  github_proxy?: string;
+  mcp_enabled?: boolean;
+  mcp_port?: number;
+  providers?: ProviderPatch[];
 }
 
 export interface CursorSample {
