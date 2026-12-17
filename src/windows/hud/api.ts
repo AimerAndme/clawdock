@@ -69,6 +69,7 @@ export const api = {
     invoke<void>('snooze_reminder', { id, minutes }),
   hideHud: () => invoke<void>('hide_hud'),
   showHud: () => invoke<void>('show_hud'),
+  startHudDrag: () => invoke<void>('start_hud_drag'),
   runDoctor: () => invoke<DoctorReport>('run_doctor'),
   checkUpdate: () => invoke<UpdateStatus>('check_update'),
   installUpdate: () => invoke<UpdateStatus>('install_update'),

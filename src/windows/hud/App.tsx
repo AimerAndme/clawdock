@@ -474,8 +474,15 @@ export function App() {
 
   return (
     <div class="hud-shell hud-anim flex h-full w-full flex-col overflow-hidden">
-      {/* Minimalist geek top navigation bar */}
-      <div class="flex h-7 shrink-0 items-center justify-between border-b border-[#1a212b] bg-[#0b0f14]/90 px-2.5 text-[11px]">
+      {/* Minimalist geek top navigation bar (drag empty area to move HUD) */}
+      <div
+        class="flex h-7 shrink-0 cursor-grab items-center justify-between border-b border-[#1a212b] bg-[#0b0f14]/90 px-2.5 text-[11px] active:cursor-grabbing"
+        onMouseDown={(e) => {
+          if (e.button === 0 && !(e.target as HTMLElement).closest('button')) {
+            void api.startHudDrag();
+          }
+        }}
+      >
         <div class="flex items-center gap-1">
           {(
             [

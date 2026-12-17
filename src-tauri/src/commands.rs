@@ -739,6 +739,13 @@ pub fn start_pet_drag(app: AppHandle) {
 }
 
 #[tauri::command]
+pub fn start_hud_drag(app: AppHandle) {
+    if let Some(hud) = app.get_webview_window(crate::window::HUD) {
+        let _ = hud.start_dragging();
+    }
+}
+
+#[tauri::command]
 pub fn set_pet_size(app: AppHandle, width: f64, height: f64) {
     if let Some(pet) = app.get_webview_window(crate::window::PET) {
         let scale = pet.scale_factor().unwrap_or(1.0);

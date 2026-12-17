@@ -100,6 +100,7 @@ pub fn run() {
             commands::hide_hud,
             commands::toggle_hud_cmd,
             commands::start_pet_drag,
+            commands::start_hud_drag,
             commands::set_pet_size,
             commands::run_doctor,
             commands::check_update,
