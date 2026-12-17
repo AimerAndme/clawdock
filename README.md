@@ -1,4 +1,4 @@
-# pet-agent 🐾
+# ClawDock 🐾
 
 **常驻桌面的轻量级 AI Agent 交互入口与效率中枢**（macOS + Windows）。
 
