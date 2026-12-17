@@ -61,14 +61,16 @@ pub fn run() {
         tray_sleep: Mutex::new(None),
     });
 
-    let hotkey_for_setup = app_state.config_snapshot().general.hotkey_toggle.clone();
+    let cfg_snap = app_state.config_snapshot();
+    let hotkey_for_setup = cfg_snap.general.hotkey_toggle.clone();
+    let eye_tracking_init = cfg_snap.general.eye_tracking;
 
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(app_state.clone())
-        .manage(sensors::SensorState::new())
+        .manage(sensors::SensorState::new(eye_tracking_init))
         .invoke_handler(tauri::generate_handler![
             commands::get_app_config,
             commands::get_pets,

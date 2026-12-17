@@ -88,9 +88,23 @@ impl Drop for HostedChild {
 
 /// Spawn `cmd` as a tracked, killable process tree with piped stdio.
 pub fn spawn_tracked(cmd: &mut Command) -> Result<HostedChild, SpawnError> {
-    cmd.stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    spawn_tracked_with_stdin(cmd, true)
+}
+
+/// Spawn `cmd` as a tracked, killable process tree. Headless read-only CLIs
+/// pass `pipe_stdin = false` (`Stdio::null()`) to guarantee zero interactive
+/// hang on stdin; ACP passes `pipe_stdin = true` for bidirectional JSON-RPC.
+pub fn spawn_tracked_with_stdin(
+    cmd: &mut Command,
+    pipe_stdin: bool,
+) -> Result<HostedChild, SpawnError> {
+    cmd.stdin(if pipe_stdin {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
 
     #[cfg(unix)]
     {

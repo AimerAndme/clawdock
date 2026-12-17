@@ -71,6 +71,8 @@ features = ["deflate"]
 [features]
 # Used by `tauri build` / `tauri dev`. DO NOT REMOVE.
 custom-protocol = ["tauri/custom-protocol"]
+# Reserved extension slot for optional global keyboard/mouse beat hooks (AGENTS.md §2).
+input-hook = []
 
 [profile.release]
 # Size-first release profile (TECHNICAL_DESIGN.md §6.6: .dmg < 8MB)

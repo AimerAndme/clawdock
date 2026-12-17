@@ -86,8 +86,10 @@ export function PetStage() {
           (ev) => {
             const d = ev.payload;
             if (d.sleep || !d.w || !d.h) return;
-            const nx = clamp((d.lx / d.w - 0.5) * 2.6, -1, 1);
-            const ny = clamp((d.ly / d.h - 0.5) * 2.6, -1, 1);
+            // Smooth hyperbolic curve: crisp parallax near the pet stage,
+            // continuous directional gaze across the entire monitor.
+            const nx = clamp(Math.tanh((d.lx - d.w * 0.5) / 280) * 1.08, -1, 1);
+            const ny = clamp(Math.tanh((d.ly - d.h * 0.5) / 240) * 1.08, -1, 1);
             rendererRef.current?.setLookTarget(nx, ny);
           },
         ),

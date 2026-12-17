@@ -49,15 +49,18 @@ pub struct SensorState {
     pub mask: Mutex<Bitmask>,
     /// Do-not-disturb: pet is fully click-through and stops tracking.
     pub sleep: AtomicBool,
+    /// Whether global cursor eye-tracking is enabled (`config.toml` `general.eye_tracking`).
+    pub eye_tracking: AtomicBool,
     /// Last ignore state we applied — only flip on change (IPC hygiene).
     pub last_ignore: Mutex<bool>,
 }
 
 impl SensorState {
-    pub fn new() -> Self {
+    pub fn new(eye_tracking: bool) -> Self {
         Self {
             mask: Mutex::new(Bitmask::default()),
             sleep: AtomicBool::new(false),
+            eye_tracking: AtomicBool::new(eye_tracking),
             last_ignore: Mutex::new(true),
         }
     }
@@ -65,8 +68,16 @@ impl SensorState {
 
 impl Default for SensorState {
     fn default() -> Self {
-        Self::new()
+        Self::new(true)
     }
+}
+
+/// Reserved extension trait for optional global keyboard/mouse beat hooks
+/// (`cargo build --features input-hook`, AGENTS.md §2).
+#[cfg(feature = "input-hook")]
+pub trait InputHookSensor: Send + Sync + 'static {
+    fn start(&self, app: AppHandle) -> Result<(), String>;
+    fn stop(&self);
 }
 
 const ACTIVE_INTERVAL: Duration = Duration::from_millis(33); // ~30 fps
@@ -184,9 +195,10 @@ fn tick(app: &AppHandle, last_pos: Option<(f64, f64)>) -> Option<bool> {
         let _ = pet.emit("pet://drag-hover", serde_json::json!({ "active": false }));
     }
 
-    if hit_direct || interactive {
-        // Always report when interactive so the pet can keep looking at the
-        // cursor; when click-through, the pet holds its last look target.
+    if (moved || hit_direct || interactive) && state.eye_tracking.load(Ordering::Relaxed) {
+        // Emit global cursor relative to the pet stage whenever the cursor
+        // moves anywhere on screen so eye/head tracking follows across the
+        // entire desktop while generating 0 IPC traffic when the mouse rests.
         let _ = pet.emit(
             "pet://cursor",
             serde_json::json!({

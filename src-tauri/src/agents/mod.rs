@@ -180,7 +180,7 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
         .bin_path
         .clone()
         .unwrap_or_else(|| PathBuf::from(&spec.bin));
-    let mut cmd = Command::new(bin);
+    let mut cmd = command_for_bin(&bin);
     cmd.current_dir(&req.cwd);
     proc::apply_headless_env(&mut cmd, path_string);
 
@@ -201,23 +201,41 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
         Adapter::CodexJsonl => {
             let cwd_is_git = std::path::Path::new(&req.cwd).join(".git").exists();
             if spec.readonly_args.is_empty() {
-                cmd.args(codex::readonly_args(resume, cwd_is_git));
+                // `codex exec -C <cwd> ... [resume <sid>] <prompt>`
+                let args = codex::readonly_args(resume, cwd_is_git);
+                if let Some((first, rest)) = args.split_first() {
+                    cmd.arg(first);
+                    cmd.arg("-C").arg(&req.cwd);
+                    cmd.args(rest);
+                }
             } else {
-                cmd.args(&spec.readonly_args);
-                if let Some(sid) = resume {
-                    cmd.arg("resume").arg(sid);
+                // Place `-C <cwd>` and `--skip-git-repo-check` on `exec` BEFORE
+                // the `resume <sid>` subcommand so clap accepts multi-turn runs.
+                let mut iter = spec.readonly_args.iter();
+                if let Some(first) = iter.next() {
+                    cmd.arg(first);
+                    if first == "exec" {
+                        cmd.arg("-C").arg(&req.cwd);
+                    }
+                    cmd.args(iter);
                 }
                 if !cwd_is_git {
                     cmd.arg("--skip-git-repo-check");
                 }
+                if let Some(sid) = resume {
+                    cmd.arg("resume").arg(sid);
+                }
             }
-            cmd.arg("-C").arg(&req.cwd);
             cmd.args(&spec.extra_args);
             cmd.arg(&req.prompt);
         }
         Adapter::AcpStdio => {
             // ACP subcommand + extra flags; read-only is enforced gateway-side.
-            cmd.arg("acp");
+            if spec.readonly_args.is_empty() {
+                cmd.arg("acp");
+            } else {
+                cmd.args(&spec.readonly_args);
+            }
             cmd.args(&spec.extra_args);
         }
         Adapter::CliStream => {
@@ -227,30 +245,29 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
         }
         Adapter::Custom => {
             let args = custom::build_args(&spec.args_template, req);
-            #[cfg(windows)]
-            let args = wrap_windows_shell(&bin, args);
             cmd.args(args);
         }
     }
     cmd
 }
 
-/// `.cmd`/`.bat` entry points cannot be exec'd directly on Windows — route
-/// through `cmd /c` (visible-window free: CREATE_NO_WINDOW already set).
-#[cfg(windows)]
-fn wrap_windows_shell(bin: &PathBuf, args: Vec<String>) -> Vec<String> {
-    let needs_shell = bin
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
-        .unwrap_or(false);
-    if needs_shell {
-        let mut v = vec!["/c".to_string(), bin.to_string_lossy().to_string()];
-        v.extend(args);
-        v
-    } else {
-        args
+/// `.cmd`/`.bat` npm shims on Windows cannot be spawned directly as PE binaries;
+/// wrap through `cmd.exe /C <shim>` (windowless via `CREATE_NO_WINDOW`).
+fn command_for_bin(bin: &std::path::Path) -> Command {
+    #[cfg(windows)]
+    {
+        let needs_cmd = bin
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+            .unwrap_or(false);
+        if needs_cmd {
+            let mut c = Command::new("cmd.exe");
+            c.arg("/C").arg(bin);
+            return c;
+        }
     }
+    Command::new(bin)
 }
 
 /* ------------------------------------------------------------------ */
@@ -275,7 +292,8 @@ pub fn run_prompt(
 ) -> Result<RunOutput, String> {
     let path_string = crate::pathenv::child_path_string(&spec.path_extra);
     let mut cmd = build_command(spec, &req, &path_string);
-    let mut hosted = proc::spawn_tracked(&mut cmd).map_err(|e| {
+    let needs_stdin = spec.adapter == Adapter::AcpStdio;
+    let mut hosted = proc::spawn_tracked_with_stdin(&mut cmd, needs_stdin).map_err(|e| {
         let msg = format!("无法启动 {}: {e}", spec.bin);
         let _ = channel.send(AgentStreamEvent::Error {
             code: "spawn_failed".into(),
@@ -290,6 +308,8 @@ pub fn run_prompt(
     let stdout = hosted.child.stdout.take().expect("stdout piped");
     let stderr = hosted.child.stderr.take().expect("stderr piped");
     let (abort, child_cell, timed_out) = registry.register(&local_sid, hosted, &spec.id);
+    let first_event = Arc::new(AtomicBool::new(false));
+    let finished = Arc::new(AtomicBool::new(false));
 
     let _ = channel.send(AgentStreamEvent::SessionStarted {
         session_id: local_sid.clone(),
@@ -307,6 +327,7 @@ pub fn run_prompt(
 
     // -- reader thread: parse stdout into stream events -----------------------
     let abort_reader = abort.clone();
+    let first_reader = first_event.clone();
     let channel_reader = channel.clone();
     let reader = std::thread::Builder::new()
         .name(format!("agent-stdout-{provider_id}"))
@@ -318,6 +339,7 @@ pub fn run_prompt(
                 &req_for_reader,
                 &channel_reader,
                 abort_reader,
+                first_reader,
             )
         })
         .map_err(|e| e.to_string())?;
@@ -342,22 +364,42 @@ pub fn run_prompt(
         String::from_utf8_lossy(&tail).to_string()
     });
 
-    // -- TTFT watchdog --------------------------------------------------------
+    // -- TTFT watchdog (fires ONLY if 30s pass before the first stdout event) -
     {
         let abort_w = abort.clone();
+        let first_w = first_event.clone();
+        let finished_w = finished.clone();
         let child_cell_w = child_cell.clone();
         let timed_out_w = timed_out.clone();
         let channel_w = channel.clone();
+        let app_w = app.clone();
+        let provider_w = spec.id.clone();
         let sid_w = local_sid.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(TTFT_TIMEOUT);
-            if !abort_w.load(Ordering::SeqCst) {
+            let deadline = Instant::now() + TTFT_TIMEOUT;
+            while Instant::now() < deadline {
+                if first_w.load(Ordering::SeqCst)
+                    || finished_w.load(Ordering::SeqCst)
+                    || abort_w.load(Ordering::SeqCst)
+                {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            if !first_w.load(Ordering::SeqCst)
+                && !finished_w.load(Ordering::SeqCst)
+                && !abort_w.load(Ordering::SeqCst)
+            {
                 timed_out_w.store(true, Ordering::SeqCst);
                 let _ = channel_w.send(AgentStreamEvent::Error {
                     code: "ttft_timeout".into(),
                     message: "CLI 30s 内没有产生任何输出（可能未登录或路径错误）".into(),
                     hint: Some("运行 /doctor 检查 CLI 登录状态与可用性".into()),
                 });
+                let _ = app_w.emit(
+                    "pet://state",
+                    serde_json::json!({ "state": "error", "payload": { "provider": provider_w } }),
+                );
                 if let Some(mut child) = child_cell_w.lock().unwrap().take() {
                     child.kill_tree();
                 }
@@ -367,6 +409,7 @@ pub fn run_prompt(
     }
 
     let summary = reader.join().map_err(|_| "reader thread panicked".to_string())?;
+    finished.store(true, Ordering::SeqCst);
     let stderr_text = err_tail.join().unwrap_or_default();
 
     // Finalize: make sure the child is dead and reaped.
@@ -432,8 +475,12 @@ pub fn run_prompt(
                     );
                 } else {
                     status = "error";
-                    let hint = (!stderr_text.is_empty())
-                        .then(|| stderr_text.lines().rev().take(4).collect::<Vec<_>>().join("\n").chars().take(600).collect::<String>());
+                    let hint = (!stderr_text.is_empty()).then(|| {
+                        let mut last_lines: Vec<&str> =
+                            stderr_text.lines().rev().take(4).collect();
+                        last_lines.reverse();
+                        last_lines.join("\n").chars().take(600).collect::<String>()
+                    });
                     let _ = channel.send(AgentStreamEvent::Error {
                         code: "cli_error".into(),
                         message: if stderr_text.is_empty() {
@@ -477,6 +524,7 @@ fn run_reader(
     req: &PromptRequest,
     channel: &Channel<AgentStreamEvent>,
     abort: Arc<AtomicBool>,
+    first_event: Arc<AtomicBool>,
 ) -> ReaderSummary {
     use std::io::BufRead;
     let mut summary = ReaderSummary {
@@ -502,6 +550,7 @@ fn run_reader(
         };
         let mut saw_output = false;
         let outcome = acp::run_prompt(&mut stdin, stdout, req, abort.clone(), |p| {
+            first_event.store(true, Ordering::SeqCst);
             match &p {
                 Parsed::Stream(ev) => {
                     saw_output = true;
@@ -555,7 +604,9 @@ fn run_reader(
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => break,
-            Ok(_) => {}
+            Ok(_) => {
+                first_event.store(true, Ordering::SeqCst);
+            }
             Err(_) => break,
         }
         let parsed = match adapter {
@@ -642,6 +693,20 @@ mod tests {
         let dbg = format!("{cmd:?}");
         assert!(dbg.contains("read-only"));
         assert!(dbg.contains("hi"));
+    }
+
+    #[test]
+    fn codex_resume_places_cd_before_resume_subcommand() {
+        let mut s = spec(Adapter::CodexJsonl);
+        s.readonly_args = vec!["exec".into(), "--sandbox".into(), "read-only".into(), "--json".into()];
+        let mut r = req(Adapter::CodexJsonl);
+        r.external_sid = Some("thread-xyz".into());
+        let cmd = build_command(&s, &r, "/usr/bin:/bin");
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let cd_idx = args.iter().position(|a| a == "-C").expect("-C present");
+        let resume_idx = args.iter().position(|a| a == "resume").expect("resume present");
+        assert!(cd_idx < resume_idx, "-C must appear before `resume` subcommand: {args:?}");
+        assert_eq!(args.last().map(String::as_str), Some("hi"));
     }
 
     #[test]
