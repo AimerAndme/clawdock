@@ -5,6 +5,7 @@
  */
 import { useState } from 'preact/hooks';
 import { api } from './api';
+import { IconCheck, IconCopy } from './icons';
 
 interface Block {
   kind: 'code' | 'text';
@@ -55,19 +56,17 @@ function renderInline(text: string) {
     if (m.index > last) parts.push(<span key={key++}>{text.slice(last, m.index)}</span>);
     if (m[1]) {
       parts.push(
-        <code key={key++} class="rounded bg-[#161b23] px-1 py-0.5 text-[12px] text-[#9ecbff]">
-          {m[1]}
-        </code>,
+        <code key={key++}>{m[1]}</code>,
       );
     } else if (m[2]) {
       parts.push(
-        <strong key={key++} class="font-bold">
+        <strong key={key++} class="font-semibold">
           {m[2]}
         </strong>,
       );
     } else if (m[3] && m[4]) {
       parts.push(
-        <a key={key++} href={m[4]} target="_blank" rel="noreferrer" class="text-[#6fb7ff] underline underline-offset-2">
+        <a key={key++} href={m[4]} target="_blank" rel="noreferrer">
           {m[3]}
         </a>,
       );
@@ -81,11 +80,12 @@ function renderInline(text: string) {
 function CodeBlock({ lang, content }: { lang?: string; content: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div class="my-2 overflow-hidden rounded-md border border-[#232b36] bg-[#0d1117]">
-      <div class="flex items-center justify-between border-b border-[#1a212b] px-2.5 py-1">
-        <span class="text-[10px] tracking-wide text-[#5c6875]">{lang || 'code'}</span>
+    <div class="codeblock">
+      <div class="codeblock-head">
+        <span class="codeblock-lang">{lang || 'code'}</span>
         <button
-          class="rounded px-1.5 py-0.5 text-[10px] text-[#9aa7b4] hover:bg-[#232b36] hover:text-[#e6edf3]"
+          class={`copy-btn ${copied ? 'is-copied' : ''}`}
+          aria-label={copied ? '已复制' : '复制代码'}
           onClick={() => {
             api.copyText(content).then(
               () => {
@@ -96,10 +96,11 @@ function CodeBlock({ lang, content }: { lang?: string; content: string }) {
             );
           }}
         >
-          {copied ? '✓ copied' : 'copy'}
+          {copied ? <IconCheck size={11} /> : <IconCopy size={11} />}
+          {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <pre class="hud-selectable overflow-x-auto p-2.5 text-[12px] leading-[1.5] text-[#c9d5e1]">
+      <pre class="hud-selectable">
         <code>{content}</code>
       </pre>
     </div>
@@ -109,7 +110,7 @@ function CodeBlock({ lang, content }: { lang?: string; content: string }) {
 export function Markdown({ text }: { text: string }) {
   const blocks = parseBlocks(text);
   return (
-    <div class="text-[13px] leading-[1.65]">
+    <div class="md">
       {blocks.map((b, i) =>
         b.kind === 'code' ? (
           <CodeBlock key={i} lang={b.lang} content={b.content} />

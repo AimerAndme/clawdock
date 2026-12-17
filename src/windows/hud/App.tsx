@@ -25,6 +25,7 @@ import { TaskView } from './TaskView';
 import { DoctorView } from './DoctorView';
 import { SettingsView } from './SettingsView';
 import { CommandInput, parseSlash } from './CommandInput';
+import { IconBell, IconInfo, IconX, IconZap } from './icons';
 
 type View = 'chat' | 'tasks' | 'doctor' | 'settings';
 
@@ -101,7 +102,7 @@ export function App() {
       );
       unlisteners.push(
         await events.onMcpNotify((p) => {
-          setToast(`⚡ ${p.message}`);
+          setToast(p.message);
           setTimeout(() => setToast(null), 4000);
         }),
       );
@@ -148,7 +149,7 @@ export function App() {
       if (ctx.petpack) {
         const info = await api.installPetpack(ctx.petpack.path);
         const name = info.manifest?.name ?? info.manifest?.id ?? '皮肤';
-        pushSystem(`📦 已安装皮肤包 ${name} — 托盘菜单或 /pet ${info.manifest?.id} 切换`);
+        pushSystem(`已安装皮肤包 ${name}，可在托盘菜单切换，或输入 /pet ${info.manifest?.id} 切换`);
         setView('chat');
         await api.showHud();
         return;
@@ -156,10 +157,10 @@ export function App() {
       setFeed(ctx);
       setUnlocked(new Set());
       setView('chat');
-      if (ctx.warning) pushSystem(`⚠ ${ctx.warning}`);
+      if (ctx.warning) pushSystem(`注意：${ctx.warning}`);
       await api.showHud();
     } catch (err) {
-      pushSystem(`投喂失败: ${String(err)}`);
+      pushSystem(`投喂失败：${String(err)}`);
       await api.showHud();
     }
   }
@@ -229,7 +230,7 @@ export function App() {
                   ...t,
                   streaming: false,
                   status: 'error',
-                  content: `${t.content ? `${t.content}\n\n` : ''}⚠ ${ev.message}${ev.hint ? `\n→ ${ev.hint}` : ''}`,
+                  content: `${t.content ? `${t.content}\n\n` : ''}${ev.message}${ev.hint ? `\n提示：${ev.hint}` : ''}`,
                 }));
                 break;
             }
@@ -242,7 +243,7 @@ export function App() {
           ...t,
           streaming: false,
           status: 'error',
-          content: `⚠ ${String(err)}`,
+          content: String(err),
         }));
       } finally {
         streamingRef.current = false;
@@ -258,7 +259,7 @@ export function App() {
 
   const newSession = useCallback(() => {
     sessionRef.current = { id: null, externalSid: null };
-    pushSystem('↺ 已开启新会话（下一次提问将不复用 --resume 上下文）');
+    pushSystem('已开启新会话，下一次提问不再复用上下文');
   }, [pushSystem]);
 
   /* ---------------- slash commands ---------------- */
@@ -266,18 +267,18 @@ export function App() {
     try {
       const s = await api.checkUpdate();
       if (s.state === 'available' && s.latest_version) {
-        pushSystem(`↑ v${s.latest_version} 可用，开始下载更新…\n${(s.notes ?? '').slice(0, 400)}`);
+        pushSystem(`v${s.latest_version} 可用，开始下载更新\n${(s.notes ?? '').slice(0, 400)}`);
         const done = await api.installUpdate();
-        if (done.state === 'error') pushSystem(`⚠ 更新失败: ${done.message}`);
+        if (done.state === 'error') pushSystem(`更新失败：${done.message}`);
       } else if (s.state === 'not_configured') {
         pushSystem('更新未配置：发布者尚未生成签名公钥（开发版无需更新）');
       } else if (s.state === 'up_to_date') {
-        pushSystem(`✓ 已是最新版本 v${s.current_version}`);
+        pushSystem(`已是最新版本 v${s.current_version}`);
       } else if (s.state === 'error') {
-        pushSystem(`⚠ 检查更新失败: ${s.message}`);
+        pushSystem(`检查更新失败：${s.message}`);
       }
     } catch (err) {
-      pushSystem(`⚠ 更新失败: ${String(err)}`);
+      pushSystem(`更新失败：${String(err)}`);
     }
   }, [pushSystem]);
 
@@ -295,8 +296,8 @@ export function App() {
           void api
             .addReminder(expr, message)
             .then(refreshTasks)
-            .then(() => pushSystem(`⏰ 已设置提醒：${expr} — ${message}`))
-            .catch((err) => pushSystem(`⚠ ${String(err)}`));
+            .then(() => pushSystem(`已设置提醒：${expr}，${message}`))
+            .catch((err) => pushSystem(String(err)));
           setView('tasks');
         },
         onDoctor: () => {
@@ -314,29 +315,29 @@ export function App() {
           pushSystem(
             [
               '/t <内容>      添加待办（/t 直接回车打开清单）',
-              '/r <时间> <内容>  提醒：25m · 2h · 17:30 · daily 09:00',
+              '/r <时间> <内容>  提醒：25m、2h、17:30 或 daily 09:00',
               '/settings      打开设置面板（/config 同效）',
               '/doctor        环境自检（PATH / CLI / SQLite / 更新源）',
               '/update        检查并安装更新',
               '/pet [id]      切换宠物皮肤',
               '/mcp           查看 Local MCP 状态',
-              '/new           开启新会话 · /clear 清空投喂上下文',
-              '拖拽文件到桌宠投喂 · Ctrl+Tab 切换 Agent · 1/2/3 快捷动作',
+              '/new           开启新会话（/clear 清空投喂上下文）',
+              '拖拽文件到桌宠投喂，Ctrl+Tab 切换 Agent，1/2/3 快捷动作',
             ].join('\n'),
           ),
         onPet: (petId) => {
           if (petId) {
             void api
               .setActivePet(petId)
-              .then((info) => pushSystem(`🐾 已切换到 ${info.manifest?.name ?? petId}`))
-              .catch((err) => pushSystem(`⚠ ${String(err)}`));
+              .then((info) => pushSystem(`已切换到 ${info.manifest?.name ?? petId}`))
+              .catch((err) => pushSystem(String(err)));
           } else {
-            void api.getPets().then((pets) =>
+            void api.getPets().then((allPets) =>
               pushSystem(
-                pets
+                allPets
                   .map((p) =>
-                    `${p.error ? '✗' : '○'} ${p.manifest?.id ?? '?'} — ${p.manifest?.name ?? p.error ?? ''}${
-                      p.origin === 'user' ? ' (用户皮肤)' : ''
+                    `${p.error ? '不可用' : '可用'} ${p.manifest?.id ?? '?'} ${p.manifest?.name ?? p.error ?? ''}${
+                      p.origin === 'user' ? '（用户皮肤）' : ''
                     }`,
                   )
                   .join('\n') + '\n用法：/pet <id>',
@@ -347,7 +348,7 @@ export function App() {
         onMcp: () => {
           void api.getMcpStatus().then((s) =>
             pushSystem(
-              `Local MCP: ${s.enabled ? (s.running ? '✓ 运行中' : '未运行') : '已禁用'}\nURL: ${s.url ?? '-'}\nToken: ${s.token_path}\nTools: ${s.tools.join(', ')}`,
+              `Local MCP: ${s.enabled ? (s.running ? '运行中' : '未运行') : '已禁用'}\nURL: ${s.url ?? '-'}\nToken: ${s.token_path}\nTools: ${s.tools.join(', ')}`,
             ),
           );
         },
@@ -355,7 +356,7 @@ export function App() {
         onClearFeed: () => {
           setFeed(null);
           setUnlocked(new Set());
-          pushSystem('✓ 已清空投喂上下文');
+          pushSystem('已清空投喂上下文');
         },
       });
       if (!handled) pushSystem(`未知指令，/help 查看全部`);
@@ -372,7 +373,7 @@ export function App() {
         const next = providers[(idx + 1) % Math.max(1, providers.length)];
         if (next) {
           setProviderId(next.id);
-          setToast(`agent → ${next.id}`);
+          setToast(`Agent 已切换：${next.id}`);
           setTimeout(() => setToast(null), 1200);
         }
         return;
@@ -444,8 +445,8 @@ export function App() {
 
   /* ---------------- render ---------------- */
   const hint = feed
-    ? `@${feed.attachments.length} 个文件 · cwd ${feed.cwd.replace(/^\/Users\/[^/]+/, '~')} · 1/2/3 快捷动作`
-    : (config ? `Alt+Space 唤出/收起 · Esc 隐藏 · 当前 ${config.active_pet}` : null);
+    ? `已附加 ${feed.attachments.length} 个文件，工作目录 ${feed.cwd.replace(/^\/Users\/[^/]+/, '~')}，按 1/2/3 执行快捷动作`
+    : (config ? `Alt+Space 唤出，Esc 隐藏，当前宠物 ${config.active_pet}` : null);
 
   const openTab = useCallback((next: View) => {
     setView(next);
@@ -465,7 +466,7 @@ export function App() {
     setConfig(updated);
     if (patch.agents_default) setProviderId(updated.agents_default);
     void api.getProviderStatuses().then(setProviders);
-    setToast('✓ 设置已保存');
+    setToast('设置已保存');
     setTimeout(() => setToast(null), 1500);
   }, []);
 
@@ -473,77 +474,78 @@ export function App() {
   const qa = config?.quick_actions ?? [];
 
   return (
-    <div class="hud-shell hud-anim flex h-full w-full flex-col overflow-hidden">
-      {/* Minimalist geek top navigation bar (drag empty area to move HUD) */}
+    <div class="hud-shell hud-anim relative flex h-full w-full flex-col overflow-hidden">
       <div
-        class="flex h-7 shrink-0 cursor-grab items-center justify-between border-b border-[#1a212b] bg-[#0b0f14]/90 px-2.5 text-[11px] active:cursor-grabbing"
+        class="topbar"
         onMouseDown={(e) => {
+          // drag the empty chrome to move the HUD window (buttons excluded)
           if (e.button === 0 && !(e.target as HTMLElement).closest('button')) {
             void api.startHudDrag();
           }
         }}
       >
-        <div class="flex items-center gap-1">
+        <div class="tabs" role="tablist" aria-label="视图切换">
           {(
             [
-              ['chat', '对话'],
-              ['tasks', pendingTodos > 0 ? `待办 (${pendingTodos})` : '待办'],
-              ['doctor', '诊断'],
-              ['settings', '设置'],
+              ['chat', '对话', 0],
+              ['tasks', '待办', pendingTodos],
+              ['doctor', '诊断', 0],
+              ['settings', '设置', 0],
             ] as const
-          ).map(([id, label]) => (
+          ).map(([id, label, count]) => (
             <button
               key={id}
-              class={`rounded px-2 py-0.5 transition-colors ${
-                view === id
-                  ? 'bg-[#17202b] text-[#e6edf3]'
-                  : 'text-[#6e7b8b] hover:text-[#c9d3df]'
-              }`}
+              role="tab"
+              aria-selected={view === id}
+              class={`tab ${view === id ? 'is-active' : ''}`}
               onClick={() => openTab(id)}
             >
               {label}
+              {count > 0 && <span class="tab-count">{count}</span>}
             </button>
           ))}
         </div>
-        <div class="flex items-center gap-2">
+        <div class="topbar-right">
           {mcp?.running && (
-            <span class="font-mono text-[9.5px] text-[#4a5560]">
-              mcp :{mcp.url?.split(':').pop()}
+            <span class="mcp-chip" title={`Local MCP ${mcp.url ?? ''}`}>
+              <IconZap size={12} />
+              {mcp.url?.split(':').pop()}
             </span>
           )}
           <button
-            class="rounded px-1 text-[#5c6875] hover:text-[#e6edf3]"
-            title="收起 (Esc)"
+            class="icon-btn"
+            title="收起（Esc）"
+            aria-label="收起面板"
             onClick={() => void api.hideHud()}
           >
-            ✕
+            <IconX size={14} />
           </button>
         </div>
       </div>
 
       {banner && (
-        <div class="flex items-center gap-2 border-b border-[#3a3320] bg-[#1e1a10] px-3 py-1.5 text-[12px] text-[#e5b567]">
-          <span>⏰</span>
-          <span class="flex-1 truncate">{banner.message}</span>
+        <div class="remind-banner" role="status">
+          <IconBell size={15} />
+          <span class="remind-msg">{banner.message}</span>
           <button
-            class="rounded border border-[#3a3320] px-1.5 py-0.5 text-[10px] hover:bg-[#2e2918]"
+            class="banner-btn"
             onClick={() => {
               void api.dismissReminder(banner.id);
               setBanner(null);
               refreshTasks();
             }}
           >
-            Enter 知道了
+            <kbd>Enter</kbd>知道了
           </button>
           <button
-            class="rounded border border-[#3a3320] px-1.5 py-0.5 text-[10px] hover:bg-[#2e2918]"
+            class="banner-btn"
             onClick={() => {
               void api.snoozeReminder(banner.id, 10);
               setBanner(null);
               refreshTasks();
             }}
           >
-            S 延后10m
+            <kbd>S</kbd>延后 10 分钟
           </button>
         </div>
       )}
@@ -563,10 +565,14 @@ export function App() {
             setSelectedReminder(id);
             setSelectedTodo(null);
           }}
+          onToggleTodo={(id) => void api.toggleTodo(id).then(refreshTasks)}
+          onDeleteTodo={(id) => void api.deleteTodo(id).then(refreshTasks)}
+          onDismissReminder={(id) => void api.dismissReminder(id).then(refreshTasks)}
+          onSnoozeReminder={(id) => void api.snoozeReminder(id, 10).then(refreshTasks)}
           onClearDone={() => void api.clearDoneTodos().then(refreshTasks)}
         />
       )}
-      {view === 'doctor' && (doctor ? <DoctorView sections={doctor.sections} /> : <div class="p-3 text-[12px] text-[#5c6875]">诊断中…</div>)}
+      {view === 'doctor' && (doctor ? <DoctorView sections={doctor.sections} /> : <div class="loading-note">诊断中…</div>)}
       {view === 'settings' &&
         (config ? (
           <SettingsView
@@ -582,7 +588,7 @@ export function App() {
             }}
           />
         ) : (
-          <div class="p-3 text-[12px] text-[#5c6875]">加载设置中…</div>
+          <div class="loading-note">加载设置中…</div>
         ))}
 
       <StatusBar
@@ -611,8 +617,9 @@ export function App() {
       />
 
       {toast && (
-        <div class="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 rounded border border-[#232b36] bg-[#161b23] px-3 py-1 text-[11px] text-[#9ecbff]">
-          {toast}
+        <div class="toast" role="status">
+          <IconInfo size={13} />
+          <span>{toast}</span>
         </div>
       )}
     </div>

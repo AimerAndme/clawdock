@@ -1,48 +1,39 @@
 /**
- * `/doctor` diagnostics view — compact mono report.
+ * `/doctor` diagnostics view — ledger-style aligned report.
  */
-import type { DoctorLine, DoctorSection } from '../../shared/types';
+import type { DoctorLine, DoctorSection, DoctorStatus } from '../../shared/types';
+import { IconAlert, IconCheck, IconInfo, IconX } from './icons';
 
-const STATUS_COLOR: Record<string, string> = {
-  ok: 'text-[#7ee0a3]',
-  warn: 'text-[#e5b567]',
-  err: 'text-[#ef6a6a]',
-  info: 'text-[#9aa7b4]',
-};
-
-const STATUS_GLYPH: Record<string, string> = {
-  ok: '✓',
-  warn: '!',
-  err: '✗',
-  info: '·',
+const STATUS_ICON: Record<DoctorStatus, (p: { size?: number }) => preact.VNode> = {
+  ok: IconCheck,
+  warn: IconAlert,
+  err: IconX,
+  info: IconInfo,
 };
 
 function Line({ line }: { line: DoctorLine }) {
+  const StatusIcon = STATUS_ICON[line.status] ?? IconInfo;
   return (
-    <div class="flex items-start gap-2 py-[2px]">
-      <span class={`${STATUS_COLOR[line.status] ?? STATUS_COLOR.info} w-3 shrink-0`}>
-        {STATUS_GLYPH[line.status] ?? '·'}
+    <div class={`doc-line is-${line.status}`}>
+      <span class="doc-status">
+        <StatusIcon size={13} />
       </span>
-      <span class="w-[110px] shrink-0 text-[#5c6875]">{line.label}</span>
-      <span class={`hud-selectable flex-1 whitespace-pre-wrap break-all ${STATUS_COLOR[line.status] ?? 'text-[#c9d5e1]'}`}>
-        {line.value}
-      </span>
+      <span class="doc-label">{line.label}</span>
+      <span class="doc-value hud-selectable">{line.value}</span>
     </div>
   );
 }
 
 export function DoctorView({ sections }: { sections: DoctorSection[] }) {
   return (
-    <div class="hud-selectable flex-1 overflow-y-auto px-3 py-2 text-[12px]">
+    <div class="doc-scroll">
       {sections.map((s) => (
-        <div key={s.title} class="mb-3">
-          <div class="mb-1 border-b border-[#1a212b] pb-0.5 text-[11px] tracking-widest text-[#5c6875]">
-            {s.title.toUpperCase()}
-          </div>
+        <section key={s.title} class="doc-section">
+          <h3 class="doc-title">{s.title}</h3>
           {s.lines.map((l, i) => (
             <Line key={i} line={l} />
           ))}
-        </div>
+        </section>
       ))}
     </div>
   );

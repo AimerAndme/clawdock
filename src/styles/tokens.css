@@ -1,0 +1,84 @@
+/* Hallmark · v2.0.0 · redesign: restyle+recompose · scope: app · theme: custom (graphite instrument · persimmon accent)
+ * screens: hud shell (chat / tasks / doctor / settings) + pet vector rig · shape: app screen
+ * system: warm graphite surfaces, hairline 1px strokes, sans UI (SF/PingFang) + mono for code & commands, one accent
+ * copy: zh, emoji-as-icon dropped (30a), middle-dot meta strings dropped (63) · surface: tinted · focus: accent ring
+ * pre-emit critique: P4 H5 E4 S4 R5 V4 · weakest: E, compact 440px panel — spacing walked twice against density
+ * built: Hallmark · wiring, IPC commands, hotkeys and Rust behaviour preserved 1:1 */
+:root {
+  /* -- surfaces: warm graphite ladder ------------------------------- */
+  --surface-0: #131417;
+  --surface-1: #1a1c20;
+  --surface-2: #22252a;
+  --surface-3: #2b2f35;
+  --surface-code: #101114;
+
+  /* -- hairlines -------------------------------------------------- */
+  --line-soft: #23262b;
+  --line: #2c2f35;
+  --line-strong: #3c4048;
+
+  /* -- ink --------------------------------------------------------- */
+  --ink-1: #e9e7e1;
+  --ink-2: #b3b1aa;
+  --ink-3: #85837c;
+
+  /* -- accent: one persimmon, marks action & selection only ---------- */
+  --accent: #e08e52;
+  --accent-strong: #eda36b;
+  --accent-ink: #20130a;
+  --accent-dim: #6b4629;
+  --accent-soft: #2b2118;
+
+  /* -- status (restrained, text-level only) -------------------------- */
+  --ok: #97c08a;
+  --ok-soft: #1d2620;
+  --ok-line: #35452f;
+  --warn: #d4ae5f;
+  --warn-soft: #292214;
+  --warn-line: #4a3d1e;
+  --err: #e2796b;
+  --err-soft: #2b1c1a;
+  --err-line: #553230;
+  --info: #92b3d1;
+  --info-soft: #1c2229;
+
+  /* -- focus --------------------------------------------------------- */
+  --focus: #eda36b;
+  --focus-ring: rgba(237, 163, 107, 0.24);
+
+  /* -- type ---------------------------------------------------------- */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
+  --text-meta: 11px;
+  --text-sm: 12px;
+  --text-body: 12.5px;
+  --text-md: 13px;
+  --text-lg: 14px;
+  --text-title: 15px;
+
+  /* -- radius -------------------------------------------------------- */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* -- space scale --------------------------------------------------- */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 16px;
+  --space-8: 20px;
+  --space-9: 24px;
+
+  /* -- motion (state only, never decoration) -------------------------- */
+  --dur-micro: 90ms;
+  --dur-short: 160ms;
+  --ease-out: cubic-bezier(0.2, 0.6, 0.3, 1);
+
+  /* -- elevation ------------------------------------------------------ */
+  --shadow-shell: 0 10px 22px rgba(10, 9, 8, 0.5), 0 2px 6px rgba(10, 9, 8, 0.35);
+  --shadow-pop: 0 8px 20px rgba(10, 9, 8, 0.5);
+}

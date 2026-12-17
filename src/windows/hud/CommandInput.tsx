@@ -3,6 +3,7 @@
  * (Enter send · ↑/↓ history · Ctrl+Tab switch agent handled at App level).
  */
 import { useEffect, useRef } from 'preact/hooks';
+import { IconInfo, IconPrompt } from './icons';
 
 export interface SlashHandlers {
   onSend: (text: string) => void;
@@ -100,13 +101,16 @@ export function CommandInput({
   }, []);
 
   return (
-    <div class="border-t border-[#1a212b] px-3 py-2">
-      <div class="flex items-center gap-2 rounded-md border border-[#232b36] bg-[#0d1117] px-2.5 py-1.5 focus-within:border-[#2c4a3a]">
-        <span class="text-[#7ee0a3]">❯</span>
+    <div class="dock">
+      <div class="input-dock">
+        <span class="prompt-glyph" aria-hidden="true">
+          <IconPrompt size={14} />
+        </span>
         <input
           ref={inputRef}
-          class="flex-1 bg-transparent text-[13px] text-[#e6edf3] placeholder-[#4a5560]"
-          placeholder={disabled ? 'agent 运行中…' : '问题 / 指令（/help 查看）'}
+          class="dock-input"
+          placeholder={disabled ? 'agent 运行中…' : '问题或指令，/help 查看全部'}
+          aria-label="问题或指令"
           value={value}
           disabled={disabled}
           onInput={(e) => onInput((e.target as HTMLInputElement).value)}
@@ -138,7 +142,12 @@ export function CommandInput({
           }}
         />
       </div>
-      {hint && <div class="mt-1 truncate text-[10.5px] text-[#4a5560]">{hint}</div>}
+      {hint && (
+        <div class="hint-row">
+          <IconInfo size={11} />
+          <span>{hint}</span>
+        </div>
+      )}
     </div>
   );
 }

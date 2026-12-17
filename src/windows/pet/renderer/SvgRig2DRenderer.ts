@@ -6,6 +6,11 @@
  *
  * Frame loop: requestAnimationFrame → integrate springs → patch SVG
  * transforms → (throttled) re-rasterize the 64×64 click-through silhouette.
+ *
+ * Illustration craft: layered warm gradients, rounded ear curves, dual eye
+ * highlights with a fine rim, muzzle light, toe strokes and a two-tone tail.
+ * State markers are minimal vector glyphs (crescent moon, check, bang) —
+ * never text or emoji.
  */
 import type { PetManifest, PetState } from '../../../shared/types';
 import { clamp } from './spring';
@@ -23,7 +28,7 @@ const VIEW_H = 240;
 /* ------------------------------------------------------------------ */
 const HEAD_CX = 130;
 const HEAD_CY = 124;
-const headR = (p: RigParams) => 43 + p.chub * 2;
+const headR = (p: RigParams) => 45 + p.chub * 2;
 const BODY_CX = 130;
 const BODY_CY = 186;
 const bodyRx = (p: RigParams) => 54 + p.chub * 7;
@@ -46,22 +51,63 @@ function esc(s: string): string {
 function earPaths(p: RigParams): { left: string; right: string; innerL: string; innerR: string } {
   const s = p.earScale;
   if (p.earKind === 'pointed') {
-    // cat: sharp triangles with dark tips
-    const l = `M ${-40} ${-16} L ${-30 - 18 * s} ${-46 - 20 * s} L ${-10} ${-34} Z`;
-    const r = `M ${40} ${-16} L ${30 + 18 * s} ${-46 - 20 * s} L ${10} ${-34} Z`;
-    const il = `M ${-34} ${-20} L ${-28 - 12 * s} ${-40 - 12 * s} L ${-15} ${-31} Z`;
-    const ir = `M ${34} ${-20} L ${28 + 12 * s} ${-40 - 12 * s} L ${15} ${-31} Z`;
+    // cat: tall rounded triangles, gentle outer sweep
+    const l = `M ${-37} ${-13}
+      C ${-43} ${-26} ${-43 - 4 * s} ${-40 - 8 * s} ${-35 - 4 * s} ${-51 - 6 * s}
+      C ${-32 - 3 * s} ${-55 - 6 * s} ${-27 - 2 * s} ${-54 - 5 * s} ${-25 - 2 * s} ${-49 - 4 * s}
+      C ${-21} ${-39} ${-16} ${-30} ${-12} ${-26}
+      C ${-19} ${-21} ${-29} ${-16} ${-37} ${-13} Z`;
+    const r = `M ${37} ${-13}
+      C ${43} ${-26} ${43 + 4 * s} ${-40 - 8 * s} ${35 + 4 * s} ${-51 - 6 * s}
+      C ${32 + 3 * s} ${-55 - 6 * s} ${27 + 2 * s} ${-54 - 5 * s} ${25 + 2 * s} ${-49 - 4 * s}
+      C ${21} ${-39} ${16} ${-30} ${12} ${-26}
+      C ${19} ${-21} ${29} ${-16} ${37} ${-13} Z`;
+    const il = `M ${-33} ${-17}
+      C ${-38} ${-27} ${-38 - 3 * s} ${-37 - 5 * s} ${-32 - 2 * s} ${-45 - 4 * s}
+      C ${-30 - 2 * s} ${-48 - 4 * s} ${-27 - 1 * s} ${-47 - 3 * s} ${-26 - 1 * s} ${-44 - 3 * s}
+      C ${-23} ${-36} ${-19} ${-29} ${-16} ${-26}
+      C ${-21} ${-23} ${-28} ${-19} ${-33} ${-17} Z`;
+    const ir = `M ${33} ${-17}
+      C ${38} ${-27} ${38 + 3 * s} ${-37 - 5 * s} ${32 + 2 * s} ${-45 - 4 * s}
+      C ${30 + 2 * s} ${-48 - 4 * s} ${27 + 1 * s} ${-47 - 3 * s} ${26 + 1 * s} ${-44 - 3 * s}
+      C ${23} ${-36} ${19} ${-29} ${16} ${-26}
+      C ${21} ${-23} ${28} ${-19} ${33} ${-17} Z`;
     return { left: l, right: r, innerL: il, innerR: ir };
   }
   if (p.earKind === 'erect') {
-    const l = `M ${-38} ${-14} Q ${-44 - 12 * s} ${-52 - 16 * s} ${-24 - 10 * s} ${-58 - 18 * s} Q ${-10} ${-46} ${-10} ${-24} Z`;
-    const r = `M ${38} ${-14} Q ${44 + 12 * s} ${-52 - 16 * s} ${24 + 10 * s} ${-58 - 18 * s} Q ${10} ${-46} ${10} ${-24} Z`;
-    return { left: l, right: r, innerL: l.replace(/M -38/, 'M -32').replace(/Q -5[0-9]/, 'Q -52'), innerR: '' };
+    const l = `M ${-36} ${-13}
+      C ${-42 - 3 * s} ${-25} ${-44 - 5 * s} ${-42 - 6 * s} ${-36 - 4 * s} ${-52 - 7 * s}
+      C ${-32 - 3 * s} ${-57 - 6 * s} ${-25 - 2 * s} ${-56 - 6 * s} ${-23 - 2 * s} ${-50 - 5 * s}
+      C ${-17} ${-40} ${-12} ${-31} ${-10} ${-25}
+      C ${-18} ${-19} ${-28} ${-15} ${-36} ${-13} Z`;
+    const r = `M ${36} ${-13}
+      C ${42 + 3 * s} ${-25} ${44 + 5 * s} ${-42 - 6 * s} ${36 + 4 * s} ${-52 - 7 * s}
+      C ${32 + 3 * s} ${-57 - 6 * s} ${25 + 2 * s} ${-56 - 6 * s} ${23 + 2 * s} ${-50 - 5 * s}
+      C ${17} ${-40} ${12} ${-31} ${10} ${-25}
+      C ${18} ${-19} ${28} ${-15} ${36} ${-13} Z`;
+    const il = `M ${-31} ${-18}
+      C ${-35} ${-26} ${-36 - 2 * s} ${-37 - 4 * s} ${-31 - 2 * s} ${-44 - 4 * s}
+      C ${-27 - 2 * s} ${-48 - 4 * s} ${-23 - 1 * s} ${-47 - 3 * s} ${-22 - 1 * s} ${-43 - 3 * s}
+      C ${-18} ${-35} ${-15} ${-29} ${-13} ${-25}
+      C ${-18} ${-22} ${-25} ${-19} ${-31} ${-18} Z`;
+    return { left: l, right: r, innerL: il, innerR: '' };
   }
-  // semi-fold (dog): left erect, right with a flop
-  const l = `M ${-38} ${-14} Q ${-46 - 10 * s} ${-50 - 16 * s} ${-26 - 8 * s} ${-60 - 16 * s} Q ${-10} ${-44} ${-10} ${-22} Z`;
-  const r = `M ${38} ${-14} Q ${48 + 8 * s} ${-46 - 10 * s} ${34 + 6 * s} ${-50 - 12 * s} Q ${26 + 4 * s} ${-34 - 6 * s} ${12} ${-22} Z`;
-  const il = `M ${-31} ${-19} Q ${-36 - 6 * s} ${-42 - 9 * s} ${-26 - 5 * s} ${-48 - 9 * s} Q ${-16} ${-38} ${-16} ${-24} Z`;
+  // semi-fold (dog): left erect and rounded, right with a soft outward flop
+  const l = `M ${-36} ${-13}
+    C ${-42 - 3 * s} ${-24} ${-45 - 5 * s} ${-40 - 6 * s} ${-37 - 4 * s} ${-50 - 7 * s}
+    C ${-34 - 3 * s} ${-56 - 7 * s} ${-26 - 2 * s} ${-56 - 6 * s} ${-24 - 2 * s} ${-49 - 5 * s}
+    C ${-18} ${-39} ${-12} ${-30} ${-10} ${-24}
+    C ${-18} ${-18} ${-28} ${-15} ${-36} ${-13} Z`;
+  const r = `M ${38} ${-13}
+    C ${46} ${-19} ${50 + 1 * s} ${-28} ${47 + 2 * s} ${-38 - 4 * s}
+    C ${44 + 2 * s} ${-47 - 6 * s} ${35 + 2 * s} ${-50 - 5 * s} ${30 + 1 * s} ${-43 - 4 * s}
+    C ${25 + 1 * s} ${-35} ${21} ${-25} ${12} ${-19}
+    C ${20} ${-15} ${30} ${-13} ${38} ${-13} Z`;
+  const il = `M ${-31} ${-18}
+    C ${-35} ${-25} ${-37 - 2 * s} ${-36 - 4 * s} ${-32 - 2 * s} ${-43 - 4 * s}
+    C ${-29 - 2 * s} ${-48 - 4 * s} ${-24 - 1 * s} ${-47 - 3 * s} ${-23 - 1 * s} ${-42 - 3 * s}
+    C ${-19} ${-34} ${-15} ${-27} ${-13} ${-24}
+    C ${-18} ${-21} ${-25} ${-19} ${-31} ${-18} Z`;
   return { left: l, right: r, innerL: il, innerR: '' };
 }
 
@@ -78,17 +124,19 @@ function buildSvg(p: RigParams): string {
   const pupilRy = isCat ? 6.6 : 4.6;
 
   const mouthBlock = isCat
-    ? `<path id="mouth" d="M 0 13 Q -5 19 -10 15 M 0 13 Q 5 19 10 15" fill="none" stroke="${esc(p.mouth)}" stroke-width="2.2" stroke-linecap="round"/>
+    ? `<path id="mouth" d="M 0 13 Q -5 19 -10 15 M 0 13 Q 5 19 10 15" fill="none" stroke="${esc(p.mouth)}" stroke-width="2" stroke-linecap="round"/>
        <path id="mouthOpen" d="M -9 12 Q 0 ${12 + 16} 9 12 Q 0 ${12 + 6} -9 12 Z" fill="${esc(p.mouth)}" opacity="0"/>`
-    : `<path id="mouth" d="M 0 12 Q -6 18 -12 13 M 0 12 Q 6 18 12 13" fill="none" stroke="${esc(p.mouth)}" stroke-width="2.4" stroke-linecap="round"/>
+    : `<path id="mouth" d="M 0 12 Q -6 18 -12 13 M 0 12 Q 6 18 12 13" fill="none" stroke="${esc(p.mouth)}" stroke-width="2.2" stroke-linecap="round"/>
        <g id="mouthOpen" opacity="0">
          <path d="M -10 11 Q 0 ${11 + 17} 10 11 Q 0 ${11 + 7} -10 11 Z" fill="${esc(p.mouth)}"/>
          <path id="tongue" d="M -4 ${11 + 6} Q 0 ${11 + 20} 4 ${11 + 6} Z" fill="${esc(p.tongue)}"/>
        </g>`;
 
   const nose = isCat
-    ? `<path d="M -4.5 7.5 L 4.5 7.5 L 0 13 Z" fill="${esc(p.nose)}"/>`
-    : `<ellipse cx="0" cy="8.5" rx="6" ry="4.6" fill="${esc(p.nose)}"/><ellipse cx="-1.8" cy="7" rx="1.6" ry="1" fill="#ffffff" opacity="0.35"/>`;
+    ? `<path d="M -4.6 7 Q 0 6.2 4.6 7 Q 4.2 11.6 0 13.4 Q -4.2 11.6 -4.6 7 Z" fill="${esc(p.nose)}"/>
+       <circle cx="-1.4" cy="8.4" r="1" fill="#FFF6EC" opacity="0.45"/>`
+    : `<ellipse cx="0" cy="8.5" rx="6" ry="4.6" fill="${esc(p.nose)}"/>
+       <ellipse cx="-1.8" cy="7" rx="1.7" ry="1" fill="#FFF6EC" opacity="0.4"/>`;
 
   const faceMask =
     p.mask === 'radial'
@@ -98,50 +146,60 @@ function buildSvg(p: RigParams): string {
         : '';
 
   const whiskers = isCat
-    ? `<g stroke="${esc(p.whisker)}" stroke-width="1.1" stroke-linecap="round" opacity="0.75">
-         <path d="M -14 14 Q -34 12 -44 8"/>
-         <path d="M -14 17 Q -34 18 -45 18"/>
-         <path d="M 14 14 Q 34 12 44 8"/>
-         <path d="M 14 17 Q 34 18 45 18"/>
+    ? `<g stroke="${esc(p.whisker)}" stroke-width="1" stroke-linecap="round" opacity="0.6">
+         <path d="M -15 12 Q -36 10 -48 4"/>
+         <path d="M -15 16 Q -37 17 -50 15"/>
+         <path d="M 15 12 Q 36 10 48 4"/>
+         <path d="M 15 16 Q 37 17 50 15"/>
        </g>`
     : '';
 
   const browDots = p.browDots
-    ? `<circle cx="${-EYE_DX}" cy="${EYE_DY - 13}" r="2.6" fill="${esc(p.earTip)}" opacity="0.9"/>
-       <circle cx="${EYE_DX}" cy="${EYE_DY - 13}" r="2.6" fill="${esc(p.earTip)}" opacity="0.9"/>`
+    ? `<circle cx="${-EYE_DX}" cy="${EYE_DY - 13}" r="2.4" fill="${esc(p.earTip)}" opacity="0.85"/>
+       <circle cx="${EYE_DX}" cy="${EYE_DY - 13}" r="2.4" fill="${esc(p.earTip)}" opacity="0.85"/>`
     : '';
 
-  const blush = `<ellipse cx="${-EYE_DX - 8}" cy="12" rx="6" ry="3.4" fill="${esc(p.blush)}" opacity="0.55"/>
-                 <ellipse cx="${EYE_DX + 8}" cy="12" rx="6" ry="3.4" fill="${esc(p.blush)}" opacity="0.55"/>`;
+  const muzzleLight = `<ellipse cx="0" cy="${isCat ? 11 : 11.5}" rx="${isCat ? 13 : 14}" ry="${isCat ? 9 : 9.5}" fill="${esc(p.belly)}" opacity="${isCat ? 0.55 : 0.6}"/>`;
+
+  const blush = `<ellipse cx="${-EYE_DX - 8}" cy="13" rx="6" ry="3.2" fill="${esc(p.blush)}" opacity="0.5"/>
+                 <ellipse cx="${EYE_DX + 8}" cy="13" rx="6" ry="3.2" fill="${esc(p.blush)}" opacity="0.5"/>`;
+
+  const headShine = `<ellipse cx="${-R * 0.2}" cy="${-R * 0.52}" rx="${R * 0.46}" ry="${R * 0.24}" fill="${esc(p.belly)}" opacity="0.3"/>`;
 
   const tail = isCat
-    ? `<path d="M 172 198 C 206 194 224 168 210 142" fill="none" stroke="${esc(p.coat)}" stroke-width="10" stroke-linecap="round"/>
-       <path d="M 172 198 C 200 195 214 174 204 152" fill="none" stroke="${esc(p.point)}" stroke-width="6" stroke-linecap="round" opacity="${p.pointSoft}"/>`
-    : `<path d="M 172 192 Q 204 190 206 162 Q 205 140 186 146" fill="none" stroke="${esc(p.coat)}" stroke-width="11" stroke-linecap="round"/>
-       <path d="M 176 190 Q 200 186 201 164" fill="none" stroke="${esc(p.earTip)}" stroke-width="6" stroke-linecap="round" opacity="0.85"/>`;
+    ? `<path d="M 172 198 C 208 196 228 170 212 140" fill="none" stroke="${esc(p.coat)}" stroke-width="11" stroke-linecap="round"/>
+       <path d="M 172 198 C 202 195 220 172 206 144" fill="none" stroke="${esc(p.point)}" stroke-width="6" stroke-linecap="round" opacity="${p.pointSoft}"/>`
+    : `<path d="M 172 192 Q 208 192 210 160 Q 209 136 188 144" fill="none" stroke="${esc(p.coat)}" stroke-width="12" stroke-linecap="round"/>
+       <path d="M 176 190 Q 202 187 203 162" fill="none" stroke="${esc(p.earTip)}" stroke-width="6" stroke-linecap="round" opacity="0.85"/>`;
 
   const socks = isCat
     ? `<ellipse cx="112" cy="211" rx="11.5" ry="7" fill="${esc(p.point)}" opacity="${p.pointSoft}"/>
        <ellipse cx="148" cy="211" rx="11.5" ry="7" fill="${esc(p.point)}" opacity="${p.pointSoft}"/>`
     : '';
 
+  const toes = `<g stroke="${esc(p.coatShade)}" stroke-width="1.2" stroke-linecap="round" opacity="0.55" fill="none">
+      <path d="M 108.5 209 v3.4 M 115.5 209 v3.4"/>
+      <path d="M 144.5 209 v3.4 M 151.5 209 v3.4"/>
+    </g>`;
+
   const eye = (side: 1 | -1, id: string) => `
     <g id="${id}" transform="translate(${side * EYE_DX}, ${EYE_DY})">
       <ellipse rx="${eyeRx}" ry="${eyeRy}" fill="url(#irisGrad)"/>
       <ellipse id="${id}Pupil" rx="${pupilRx}" ry="${pupilRy}" fill="${esc(p.pupil)}"/>
-      <circle cx="${-eyeRx * 0.3}" cy="${-eyeRy * 0.34}" r="2" fill="#ffffff" opacity="0.9"/>
-      <rect id="${id}Lid" x="${-eyeRx - 1}" y="${-eyeRy - 1.5}" width="${eyeRx * 2 + 2}" height="0" rx="3" fill="${isCat ? esc(p.coat) : esc(p.coat)}"/>
-      <ellipse rx="${eyeRx + 0.6}" ry="${eyeRy + 0.6}" fill="none" stroke="${esc(p.eyeRim)}" stroke-width="1.1" opacity="0.65"/>
+      <circle cx="${-eyeRx * 0.32}" cy="${-eyeRy * 0.38}" r="2.2" fill="#FFFDF6" opacity="0.95"/>
+      <circle cx="${eyeRx * 0.26}" cy="${eyeRy * 0.3}" r="1" fill="#FFFDF6" opacity="0.45"/>
+      <rect id="${id}Lid" x="${-eyeRx - 1}" y="${-eyeRy - 1.5}" width="${eyeRx * 2 + 2}" height="0" rx="3" fill="${esc(p.coat)}"/>
+      <ellipse rx="${eyeRx + 0.6}" ry="${eyeRy + 0.6}" fill="none" stroke="${esc(p.eyeRim)}" stroke-width="1.1" opacity="0.6"/>
     </g>`;
 
   return `
 <svg id="petSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
   <defs>
-    <radialGradient id="coatGrad" cx="38%" cy="30%" r="75%">
+    <radialGradient id="coatGrad" cx="38%" cy="28%" r="80%">
       <stop offset="0%" stop-color="${esc(p.coat)}"/>
       <stop offset="100%" stop-color="${esc(p.coatShade)}"/>
     </radialGradient>
-    <radialGradient id="irisGrad" cx="42%" cy="38%" r="70%">
+    <radialGradient id="irisGrad" cx="42%" cy="36%" r="72%">
       <stop offset="0%" stop-color="${esc(p.eyeIris)}"/>
       <stop offset="100%" stop-color="${esc(p.eyeIrisDeep)}"/>
     </radialGradient>
@@ -151,35 +209,40 @@ function buildSvg(p: RigParams): string {
       <stop offset="100%" stop-color="${esc(p.point)}" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#000" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#141210" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#141210" stop-opacity="0"/>
     </radialGradient>
   </defs>
 
-  <ellipse id="shadow" cx="${BODY_CX}" cy="${BODY_CY + ry * 0.62 + 6}" rx="${rx + 16}" ry="13" fill="url(#shadowGrad)"/>
+  <ellipse id="shadow" cx="${BODY_CX}" cy="${BODY_CY + ry * 0.62 + 6}" rx="${rx + 14}" ry="12" fill="url(#shadowGrad)"/>
 
   <g id="tail" transform-origin="174 194">${tail}</g>
 
   <g id="body">
     <ellipse cx="${BODY_CX}" cy="${BODY_CY}" rx="${rx}" ry="${ry}" fill="url(#coatGrad)"/>
+    <ellipse cx="${BODY_CX - 8}" cy="${BODY_CY - ry * 0.42}" rx="${rx * 0.52}" ry="${ry * 0.42}" fill="${esc(p.belly)}" opacity="0.3"/>
     <ellipse cx="${BODY_CX}" cy="${BODY_CY + 6}" rx="${rx * 0.62}" ry="${ry * 0.66}" fill="${esc(p.belly)}" opacity="0.9"/>
     ${socks}
     <ellipse cx="112" cy="211" rx="11.5" ry="7" fill="${esc(p.coat)}"/>
     <ellipse cx="148" cy="211" rx="11.5" ry="7" fill="${esc(p.coat)}"/>
+    ${toes}
   </g>
 
   <g id="head" transform="translate(${HEAD_CX}, ${HEAD_CY})">
     <g id="earL" transform-origin="-30 -22">
-      <path d="${ears.left}" fill="url(#coatGrad)" stroke="${esc(p.coatShade)}" stroke-width="1"/>
+      <path d="${ears.left}" fill="url(#coatGrad)" stroke="${esc(p.coatShade)}" stroke-width="1.1"/>
       ${ears.innerL ? `<path d="${ears.innerL}" fill="${esc(p.innerEar)}" opacity="0.9"/>` : ''}
-      ${isCat ? `<path d="${ears.left}" fill="${esc(p.earTip)}" opacity="0.45"/>` : ''}
+      ${isCat ? `<path d="${ears.left}" fill="${esc(p.earTip)}" opacity="0.3"/>` : ''}
     </g>
     <g id="earR" transform-origin="30 -22">
-      <path d="${ears.right}" fill="url(#coatGrad)" stroke="${esc(p.coatShade)}" stroke-width="1"/>
+      <path d="${ears.right}" fill="url(#coatGrad)" stroke="${esc(p.coatShade)}" stroke-width="1.1"/>
       ${ears.innerR ? `<path d="${ears.innerR}" fill="${esc(p.innerEar)}" opacity="0.9"/>` : ''}
+      ${!isCat && p.earKind === 'semi-fold' ? `<path d="${ears.right}" fill="${esc(p.earTip)}" opacity="0.25"/>` : ''}
     </g>
     <circle id="headShape" r="${R}" fill="url(#coatGrad)"/>
     ${faceMask}
+    ${headShine}
+    ${muzzleLight}
     ${blush}
     ${browDots}
     ${eye(-1, 'eyeL')}
@@ -190,24 +253,31 @@ function buildSvg(p: RigParams): string {
   </g>
 
   <g id="stateFx">
-    <g id="zzz" opacity="0" transform="translate(${HEAD_CX + 26}, ${HEAD_CY - 34})">
-      <text class="zz" x="0" y="0" font-size="11" fill="#9fd8ff" style="animation: zzz-drift 2.6s ease-out infinite">z</text>
-      <text class="zz" x="7" y="-8" font-size="13" fill="#bfe4ff" style="animation: zzz-drift 2.6s ease-out 0.8s infinite">z</text>
-      <text class="zz" x="15" y="-15" font-size="15" fill="#dff1ff" style="animation: zzz-drift 2.6s ease-out 1.6s infinite">z</text>
+    <g id="zzz" opacity="0" transform="translate(${HEAD_CX + 24}, ${HEAD_CY - 36})">
+      <g class="zz" style="animation: zzz-drift 2.6s ease-out infinite">
+        <path d="M 3.2 -4.6 A 5.4 5.4 0 1 0 3.2 4.6 A 4.1 4.1 0 1 1 3.2 -4.6 Z" fill="#9FB6CF"/>
+      </g>
+      <g class="zz" transform="translate(10 -8)" style="animation: zzz-drift 2.6s ease-out 0.8s infinite">
+        <path d="M 0 -2.2 L 0.62 -0.62 L 2.2 0 L 0.62 0.62 L 0 2.2 L -0.62 0.62 L -2.2 0 L -0.62 -0.62 Z" fill="#C7D6E4"/>
+      </g>
+      <g class="zz" transform="translate(16 -15)" style="animation: zzz-drift 2.6s ease-out 1.6s infinite">
+        <path d="M 0 -1.5 L 0.42 -0.42 L 1.5 0 L 0.42 0.42 L 0 1.5 L -0.42 0.42 L -1.5 0 L -0.42 -0.42 Z" fill="#DCE6EF"/>
+      </g>
     </g>
     <g id="thinkDots" opacity="0" transform="translate(${HEAD_CX}, ${HEAD_CY - headR(p) - 16})">
-      <circle r="2.6" cx="-10" cy="0" fill="#8fa3b8" style="animation: dot-bounce 1.1s infinite"/>
-      <circle r="2.6" cx="0" cy="0" fill="#8fa3b8" style="animation: dot-bounce 1.1s infinite 0.18s"/>
-      <circle r="2.6" cx="10" cy="0" fill="#8fa3b8" style="animation: dot-bounce 1.1s infinite 0.36s"/>
+      <circle r="2.6" cx="-10" cy="0" fill="#9AA4AD" style="animation: dot-bounce 1.1s infinite"/>
+      <circle r="2.6" cx="0" cy="0" fill="#9AA4AD" style="animation: dot-bounce 1.1s infinite 0.18s"/>
+      <circle r="2.6" cx="10" cy="0" fill="#9AA4AD" style="animation: dot-bounce 1.1s infinite 0.36s"/>
     </g>
     <g id="badge" opacity="0" transform="translate(${HEAD_CX + headR(p) + 4}, ${HEAD_CY - headR(p) - 2})">
-      <circle id="badgeBg" r="10" fill="#22303c"/>
-      <text id="badgeGlyph" x="0" y="4" text-anchor="middle" font-size="12" fill="#7ee0a3">✓</text>
+      <circle id="badgeBg" r="10" fill="#1D3A2A"/>
+      <path id="badgeCheck" d="M -4 0.5 L -1.2 3.2 L 4.2 -3" fill="none" stroke="#97C08A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="badgeBang" d="M 0 -4.2 V 1 M 0 3.4 V 3.7" fill="none" stroke="#E2796B" stroke-width="2.2" stroke-linecap="round" opacity="0"/>
     </g>
     <g id="bubble" opacity="0" transform="translate(${HEAD_CX - headR(p) - 6}, ${HEAD_CY - headR(p) - 10})">
-      <rect x="-26" y="-30" width="52" height="24" rx="7" fill="#161b23" stroke="#232b36"/>
-      <text id="bubbleText" x="0" y="-13" text-anchor="middle" font-size="11" fill="#e6edf3">!</text>
-      <path d="M -4 -6 L 2 -6 L 6 1 Z" fill="#161b23"/>
+      <rect x="-26" y="-30" width="52" height="24" rx="8" fill="#1B1D21" stroke="#33363C"/>
+      <text id="bubbleText" x="0" y="-13" text-anchor="middle" font-size="11" fill="#E9E7E1">!</text>
+      <path d="M -4 -6 L 2 -6 L 6 1 Z" fill="#1B1D21"/>
     </g>
   </g>
 </svg>`.trim();
@@ -260,7 +330,7 @@ export class SvgRig2DRenderer implements IPetRenderer {
     for (const id of [
       'head', 'earL', 'earR', 'eyeL', 'eyeR', 'eyeLPupil', 'eyeRPupil',
       'eyeLLid', 'eyeRLid', 'mouth', 'mouthOpen', 'body', 'tail', 'shadow',
-      'zzz', 'thinkDots', 'badge', 'badgeBg', 'badgeGlyph', 'bubble', 'bubbleText', 'tongue',
+      'zzz', 'thinkDots', 'badge', 'badgeBg', 'badgeCheck', 'badgeBang', 'bubble', 'bubbleText', 'tongue',
     ]) {
       const el = this.svg.querySelector(`#${id}`);
       if (el) this.els[id] = el as unknown as SVGElement;
@@ -528,11 +598,10 @@ export class SvgRig2DRenderer implements IPetRenderer {
       const show = this.state === 'done' || this.state === 'error';
       e.badge.setAttribute('opacity', show ? '1' : '0');
       if (show) {
-        if (e.badgeBg) e.badgeBg.setAttribute('fill', this.state === 'done' ? '#1d3a2a' : '#3a1d1d');
-        if (e.badgeGlyph) {
-          e.badgeGlyph.textContent = this.state === 'done' ? '✓' : '!';
-          if (e.badgeGlyph) e.badgeGlyph.setAttribute('fill', this.state === 'done' ? '#7ee0a3' : '#ef6a6a');
-        }
+        const done = this.state === 'done';
+        if (e.badgeBg) e.badgeBg.setAttribute('fill', done ? '#1D3A2A' : '#3A1D1D');
+        if (e.badgeCheck) e.badgeCheck.setAttribute('opacity', done ? '1' : '0');
+        if (e.badgeBang) e.badgeBang.setAttribute('opacity', done ? '0' : '1');
       }
     }
     if (e.bubble) {
@@ -584,9 +653,9 @@ function rasterizeSilhouette(
   ctx.fill();
   ctx.restore();
 
-  // ears (approximate triangles above head)
-  const earSpan = (p.earKind === 'pointed' ? 34 : 38) * p.earScale;
-  const earTop = (p.earKind === 'pointed' ? 52 : 60) * p.earScale - pose.earLift * 5;
+  // ears (approximate rounded wedges above head)
+  const earSpan = (p.earKind === 'pointed' ? 37 : 38) * p.earScale;
+  const earTop = (p.earKind === 'pointed' ? 56 : 58) * p.earScale - pose.earLift * 5;
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.moveTo(hx + side * 22 * sx, hy - 12 * sy);

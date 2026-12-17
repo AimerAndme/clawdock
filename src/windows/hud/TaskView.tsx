@@ -1,9 +1,10 @@
 /**
  * Task view: `/t` checklist + `/r` reminders with countdowns.
  * Keys (view focused): ↑/↓ select · Space toggle · D delete · Enter dismiss
- * reminder · S snooze 10m.
+ * reminder · S snooze 10m. Rows also expose the same actions on hover.
  */
 import type { Reminder, Todo } from '../../shared/types';
+import { IconCheck, IconClock, IconX } from './icons';
 
 function countdown(triggerAt: number): string {
   const delta = triggerAt - Date.now();
@@ -29,6 +30,10 @@ export function TaskView({
   selectedReminder,
   onSelectTodo,
   onSelectReminder,
+  onToggleTodo,
+  onDeleteTodo,
+  onDismissReminder,
+  onSnoozeReminder,
   onClearDone,
 }: {
   todos: Todo[];
@@ -37,59 +42,128 @@ export function TaskView({
   selectedReminder: number | null;
   onSelectTodo: (id: number) => void;
   onSelectReminder: (id: number) => void;
+  onToggleTodo: (id: number) => void;
+  onDeleteTodo: (id: number) => void;
+  onDismissReminder: (id: number) => void;
+  onSnoozeReminder: (id: number) => void;
   onClearDone: () => void;
 }) {
   return (
-    <div class="flex-1 overflow-y-auto px-3 py-2 text-[12.5px] text-[#e6edf3]">
+    <div class="task-scroll">
       {/* todos */}
-      <div class="mb-1 flex items-center justify-between text-[11px] text-[#5c6875]">
-        <span>todos · Space 勾选 · D 删除</span>
+      <div class="list-head">
+        <span class="list-title">待办</span>
+        <span class="list-hint">
+          <kbd>Space</kbd> 勾选
+          <kbd>D</kbd> 删除
+        </span>
         {todos.some((t) => t.done) && (
-          <button class="rounded px-1 hover:bg-[#232b36] hover:text-[#e6edf3]" onClick={onClearDone}>
-            clear done
+          <button class="link-btn" onClick={onClearDone}>
+            清除已完成
           </button>
         )}
       </div>
-      {todos.length === 0 && <div class="py-1 text-[#5c6875]">（空 — 输入 /t 〈内容〉 快速添加）</div>}
-      {todos.map((t) => (
-        <div
-          key={t.id}
-          class={`flex cursor-default items-center gap-2 rounded px-1.5 py-[3px] ${
-            selectedTodo === t.id ? 'bg-[#161b23]' : ''
-          } ${t.done ? 'text-[#5c6875]' : ''}`}
-          onClick={() => onSelectTodo(t.id)}
-        >
-          <span class={`inline-block w-3 text-center ${t.done ? 'text-[#7ee0a3]' : 'text-[#5c6875]'}`}>
-            {t.done ? '☑' : '☐'}
-          </span>
-          <span class={`flex-1 truncate ${t.done ? 'line-through' : ''}`} title={t.context_path ?? undefined}>
-            {t.content}
-          </span>
-          {t.context_path && (
-            <span class="max-w-[130px] truncate text-[10px] text-[#4a5560]">{t.context_path.split('/').pop()}</span>
-          )}
-        </div>
-      ))}
+      <div class="task-list">
+        {todos.length === 0 && (
+          <div class="empty-inline">
+            暂无待办，输入 <code>/t 内容</code> 快速添加
+          </div>
+        )}
+        {todos.map((t) => (
+          <div
+            key={t.id}
+            class={`task-row ${selectedTodo === t.id ? 'is-selected' : ''} ${t.done ? 'is-done' : ''}`}
+            onClick={() => onSelectTodo(t.id)}
+          >
+            <button
+              class={`checkbox ${t.done ? 'is-done' : ''}`}
+              role="checkbox"
+              aria-checked={t.done}
+              aria-label={t.done ? `取消完成：${t.content}` : `完成：${t.content}`}
+              title={t.done ? '取消完成' : '标记完成'}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleTodo(t.id);
+              }}
+            >
+              <IconCheck size={10} />
+            </button>
+            <span class="task-content" title={t.context_path ?? undefined}>
+              {t.content}
+            </span>
+            {t.context_path && (
+              <span class="task-ctx">{t.context_path.split('/').pop()}</span>
+            )}
+            <button
+              class="row-del"
+              title="删除"
+              aria-label={`删除待办：${t.content}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteTodo(t.id);
+              }}
+            >
+              <IconX size={11} />
+            </button>
+          </div>
+        ))}
+      </div>
 
       {/* reminders */}
-      <div class="mb-1 mt-4 text-[11px] text-[#5c6875]">reminders · Enter 知道了 · S 延后10m</div>
-      {reminders.length === 0 && <div class="py-1 text-[#5c6875]">（空 — /r 25m 〈内容〉 设置提醒）</div>}
-      {reminders.map((r) => (
-        <div
-          key={r.id}
-          class={`flex cursor-default items-center gap-2 rounded px-1.5 py-[3px] ${
-            selectedReminder === r.id ? 'bg-[#161b23]' : ''
-          }`}
-          onClick={() => onSelectReminder(r.id)}
-        >
-          <span class="text-[#e5b567]">⏰</span>
-          <span class="flex-1 truncate">{r.message}</span>
-          {r.cron_expr && <span class="text-[10px] text-[#9ecbff]">{r.cron_expr}</span>}
-          <span class="text-[10px] text-[#5c6875]">
-            {timeLabel(r.trigger_at)} · in {countdown(r.trigger_at)}
-          </span>
-        </div>
-      ))}
+      <div class="section-gap" />
+      <div class="list-head">
+        <span class="list-title">提醒</span>
+        <span class="list-hint">
+          <kbd>Enter</kbd> 知道了
+          <kbd>S</kbd> 延后 10 分钟
+        </span>
+      </div>
+      <div class="task-list">
+        {reminders.length === 0 && (
+          <div class="empty-inline">
+            暂无提醒，输入 <code>/r 25m 内容</code> 设置
+          </div>
+        )}
+        {reminders.map((r) => (
+          <div
+            key={r.id}
+            class={`task-row ${selectedReminder === r.id ? 'is-selected' : ''}`}
+            onClick={() => onSelectReminder(r.id)}
+          >
+            <span class="remind-kind">
+              <IconClock size={13} />
+            </span>
+            <span class="task-content">{r.message}</span>
+            {r.cron_expr && <span class="remind-cron">{r.cron_expr}</span>}
+            <span class="remind-time">
+              <span>{timeLabel(r.trigger_at)}</span>
+              <span>剩 {countdown(r.trigger_at)}</span>
+            </span>
+            <button
+              class="row-del"
+              title="知道了"
+              aria-label={`关闭提醒：${r.message}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismissReminder(r.id);
+              }}
+            >
+              <IconCheck size={11} />
+            </button>
+            <button
+              class="row-del"
+              title="延后 10 分钟"
+              aria-label={`延后提醒：${r.message}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSnoozeReminder(r.id);
+              }}
+            >
+              <IconClock size={11} />
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -1,27 +1,32 @@
 /**
  * Base rig parameters for the two built-in pets. Skins override any subset
  * via `manifest.params` — unknown keys fall back to these values.
+ *
+ * Palette intent: soft cream ivory + deep seal points for the Siamese; warm
+ * golden coat + dark bridge mask for the Guangxi dog. Every shade sits in
+ * the same warm hue family as its base coat so shading reads as light, not
+ * as a different material.
  */
 import type { PetManifest, RigName, RigParams } from '../../../shared/types';
 
 export const SIAMESE_CAT: RigParams = {
-  coat: '#F2DFC6',
-  coatShade: '#D9BE9A',
-  belly: '#FBF2E3',
-  point: '#4B3126',
+  coat: '#F4E5CF',
+  coatShade: '#D9BC97',
+  belly: '#FCF5E8',
+  point: '#4A3126',
   pointSoft: 0.93,
   mask: 'radial',
-  innerEar: '#9A6A5C',
+  innerEar: '#A96F60',
   earTip: '#3A251C',
-  eyeIris: '#8FD0FA',
-  eyeIrisDeep: '#2F84D4',
+  eyeIris: '#92D4F8',
+  eyeIrisDeep: '#2E7CC9',
   eyeRim: '#2A1A12',
-  pupil: '#0C121A',
-  nose: '#7A4A40',
+  pupil: '#10151D',
+  nose: '#8A5548',
   mouth: '#2B1A13',
   tongue: '#F39AA6',
   blush: '#F2A6A0',
-  whisker: '#FFF7EA',
+  whisker: '#FFF9EE',
   earKind: 'pointed',
   earScale: 1.0,
   tail: 'slink',
@@ -31,16 +36,16 @@ export const SIAMESE_CAT: RigParams = {
 };
 
 export const GUANGXI_DOG: RigParams = {
-  coat: '#E2A44C',
-  coatShade: '#C68731',
-  belly: '#F8E8C8',
-  point: '#231E1B',
+  coat: '#E5A94F',
+  coatShade: '#BF812B',
+  belly: '#F9EBCB',
+  point: '#26201B',
   pointSoft: 0.92,
   mask: 'bridge',
   innerEar: '#E9B49B',
   earTip: '#C98A34',
-  eyeIris: '#7A4A22',
-  eyeIrisDeep: '#38200B',
+  eyeIris: '#8A5A2C',
+  eyeIrisDeep: '#3B2410',
   eyeRim: '#1E1915',
   pupil: '#0A0806',
   nose: '#17120F',

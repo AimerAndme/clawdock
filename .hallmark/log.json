@@ -1,0 +1,14 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "custom graphite instrument (persimmon accent)",
+  "sections": "hud: chat / tasks / doctor / settings · pet: siamese + guangxi rig",
+  "signature": "the living pet rig",
+  "waived": [],
+  "prompt": "ClawDock HUD Hallmark redesign, dark instrument HUD, one restrained accent",
+  "date": "2026-12-17"
+ }
+]
