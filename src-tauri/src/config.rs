@@ -48,18 +48,35 @@ impl Default for General {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Permission {
     /// MVP locked to "read-only"; "ask-on-mutate" / "auto" are future slots.
     pub mode: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+impl Default for Permission {
+    fn default() -> Self {
+        Self {
+            mode: "read-only".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Agents {
     pub default: String,
     pub providers: Providers,
+}
+
+impl Default for Agents {
+    fn default() -> Self {
+        Self {
+            default: "cc".into(),
+            providers: Providers::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
