@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClawDock · 常驻桌面的 AI Agent 小伙伴</title>
+<meta name="description" content="ClawDock 是开源桌宠加本地 Agent 网关：拖文件给广西田园犬或暹罗猫，四大 Agent CLI 只读分析，/t 待办、/r 定时提醒。Tauri v2，macOS 与 Windows。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23E5A94F'/%3E%3Cg fill='%2326201B'%3E%3Cellipse cx='16' cy='20' rx='6.4' ry='5'/%3E%3Cellipse cx='8.6' cy='13.6' rx='2.6' ry='3.4'/%3E%3Cellipse cx='13.4' cy='10' rx='2.6' ry='3.4'/%3E%3Cellipse cx='18.6' cy='10' rx='2.6' ry='3.4'/%3E%3Cellipse cx='23.4' cy='13.6' rx='2.6' ry='3.4'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./styles.css">
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<nav class="nav" aria-label="主导航">
+  <div class="container nav-row">
+    <a class="brand" href="#top">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><g fill="currentColor"><ellipse cx="16" cy="20" rx="6.4" ry="5"/><ellipse cx="8.6" cy="13.6" rx="2.6" ry="3.4"/><ellipse cx="13.4" cy="10" rx="2.6" ry="3.4"/><ellipse cx="18.6" cy="10" rx="2.6" ry="3.4"/><ellipse cx="23.4" cy="13.6" rx="2.6" ry="3.4"/></g></svg>
+      <span>ClawDock</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">能力</a>
+      <a href="#quickstart">上手</a>
+      <a href="#skins">皮肤</a>
+      <a class="nav-repo" href="https://github.com/AimerAndme/clawdock" rel="noopener">
+        <svg class="icon icon-gh" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        <span>仓库</span>
+      </a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <h1>把 Agent<br>装进一只桌宠里</h1>
+      <p class="lead">拖文件给它，本地 CLI 只读分析代码；/t 记待办，/r 到点提醒。它会一直在角落，看着你的光标。</p>
+      <div class="hero-actions">
+        <a class="btn btn--primary" href="https://github.com/AimerAndme/clawdock/releases/latest" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3v11m0 0 4.5-4.5M12 14 7.5 9.5M4 16.5v2A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5v-2"/></svg>
+          <span>下载 macOS / Windows</span>
+        </a>
+        <a class="btn" href="https://github.com/AimerAndme/clawdock" rel="noopener">
+          <svg class="icon icon-gh" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          <span>查看源码</span>
+        </a>
+      </div>
+      <p class="hero-note">移动鼠标，它在看着你；点它一下，会有回弹。</p>
+    </div>
+
+    <div class="hero-stage">
+      <div class="scene" id="petScene" data-pet="dog">
+        <div class="scene-hill scene-hill--far" aria-hidden="true"></div>
+        <div class="scene-hill scene-hill--near" aria-hidden="true"></div>
+        <div class="scene-desk" aria-hidden="true"></div>
+        <div class="scene-fringe" aria-hidden="true"></div>
+        <div class="pet-boop" id="petBoop" role="button" tabindex="0" aria-label="摸摸这只宠物，有物理回弹">
+          <div class="pet-mount" id="petMount">
+<svg id="petSvg" class="pet-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 240" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img">
+  <defs>
+    <radialGradient id="coatGrad" cx="38%" cy="28%" r="80%">
+      <stop offset="0%" style="stop-color: var(--coat)"/>
+      <stop offset="100%" style="stop-color: var(--coat-shade)"/>
+    </radialGradient>
+    <radialGradient id="irisGrad" cx="42%" cy="36%" r="72%">
+      <stop offset="0%" style="stop-color: var(--iris)"/>
+      <stop offset="100%" style="stop-color: var(--iris-deep)"/>
+    </radialGradient>
+    <radialGradient id="coatMaskGrad" cx="50%" cy="62%" r="55%">
+      <stop offset="0%" style="stop-color: var(--point)" stop-opacity="0.92"/>
+      <stop offset="62%" style="stop-color: var(--point)" stop-opacity="0.5060000000000001"/>
+      <stop offset="100%" style="stop-color: var(--point)" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" style="stop-color: var(--pet-shadow-ink)" stop-opacity="0.26"/>
+      <stop offset="100%" style="stop-color: var(--pet-shadow-ink)" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <ellipse id="shadow" cx="130" cy="212.336" rx="71.15" ry="12" fill="url(#shadowGrad)"/>
+
+  <g id="tail" transform-origin="174 194"><path d="M 172 192 Q 208 192 210 160 Q 209 136 188 144" fill="none" style="stroke: var(--coat)" stroke-width="12" stroke-linecap="round"/>
+       <path d="M 176 190 Q 202 187 203 162" fill="none" style="stroke: var(--ear-tip)" stroke-width="6" stroke-linecap="round" opacity="0.85"/></g>
+
+  <g id="body">
+    <ellipse cx="130" cy="186" rx="57.15" ry="32.8" fill="url(#coatGrad)"/>
+    <ellipse cx="122" cy="172.224" rx="29.718" ry="13.775999999999998" style="fill: var(--belly)" opacity="0.3"/>
+    <ellipse cx="130" cy="192" rx="35.433" ry="21.648" style="fill: var(--belly)" opacity="0.9"/>
+    
+    <ellipse cx="112" cy="211" rx="11.5" ry="7" style="fill: var(--coat)"/>
+    <ellipse cx="148" cy="211" rx="11.5" ry="7" style="fill: var(--coat)"/>
+    <g style="stroke: var(--coat-shade)" stroke-width="1.2" stroke-linecap="round" opacity="0.55" fill="none">
+      <path d="M 108.5 209 v3.4 M 115.5 209 v3.4"/>
+      <path d="M 144.5 209 v3.4 M 151.5 209 v3.4"/>
+    </g>
+  </g>
+
+  <g id="head" transform="translate(130, 124)">
+    <g id="earL" transform-origin="-30 -22">
+      <path d="M -36 -13
+    C -45.24 -24 -50.4 -46.480000000000004 -41.32 -57.56
+    C -37.24 -63.56 -28.16 -62.480000000000004 -26.16 -54.4
+    C -18 -39 -12 -30 -10 -24
+    C -18 -18 -28 -15 -36 -13 Z" fill="url(#coatGrad)" style="stroke: var(--coat-shade)" stroke-width="1.1"/>
+      <path d="M -31 -18
+    C -35 -25 -39.16 -40.32 -34.16 -47.32
+    C -31.16 -52.32 -25.08 -50.24 -24.08 -45.24
+    C -19 -34 -15 -27 -13 -24
+    C -18 -21 -25 -19 -31 -18 Z" style="fill: var(--inner-ear)" opacity="0.9"/>
+      
+    </g>
+    <g id="earR" transform-origin="30 -22">
+      <path d="M 38 -13
+    C 46 -19 51.08 -28 49.16 -42.32
+    C 46.16 -53.480000000000004 37.16 -55.4 31.08 -47.32
+    C 26.08 -35 21 -25 12 -19
+    C 20 -15 30 -13 38 -13 Z" fill="url(#coatGrad)" style="stroke: var(--coat-shade)" stroke-width="1.1"/>
+      
+      <path d="M 38 -13
+    C 46 -19 51.08 -28 49.16 -42.32
+    C 46.16 -53.480000000000004 37.16 -55.4 31.08 -47.32
+    C 26.08 -35 21 -25 12 -19
+    C 20 -15 30 -13 38 -13 Z" style="fill: var(--ear-tip)" opacity="0.25"/>
+    </g>
+    <circle id="headShape" r="45.9" fill="url(#coatGrad)"/>
+    <path d="M -6.5 8 L -14 -16 Q 0 -28.458 14 -16 L 6.5 8 Z" style="fill: var(--point)" opacity="0.92" stroke="none"/>
+    <ellipse cx="-9.18" cy="-23.868" rx="21.114" ry="11.016" style="fill: var(--belly)" opacity="0.3"/>
+    <ellipse cx="0" cy="11.5" rx="14" ry="9.5" style="fill: var(--belly)" opacity="0.6"/>
+    <ellipse cx="-23.5" cy="13" rx="6" ry="3.2" style="fill: var(--blush)" opacity="0.5"/>
+                 <ellipse cx="23.5" cy="13" rx="6" ry="3.2" style="fill: var(--blush)" opacity="0.5"/>
+    <circle cx="-15.5" cy="-16" r="2.4" style="fill: var(--ear-tip)" opacity="0.85"/>
+       <circle cx="15.5" cy="-16" r="2.4" style="fill: var(--ear-tip)" opacity="0.85"/>
+    
+    <g id="eyeL" transform="translate(-15.5, -3)">
+      <ellipse rx="8.6" ry="8.2" fill="url(#irisGrad)"/>
+      <ellipse id="eyeLPupil" rx="3.9" ry="4.6" style="fill: var(--pupil)"/>
+      <circle cx="-2.752" cy="-3.1159999999999997" r="2.2" style="fill: var(--pet-glint)" opacity="0.95"/>
+      <circle cx="2.2359999999999998" cy="2.4599999999999995" r="1" style="fill: var(--pet-glint)" opacity="0.45"/>
+      <rect id="eyeLLid" x="-9.6" y="-9.7" width="19.2" height="0" rx="3" style="fill: var(--coat)"/>
+      <ellipse rx="9.2" ry="8.799999999999999" fill="none" style="stroke: var(--rim)" stroke-width="1.1" opacity="0.6"/>
+    </g>
+    
+    <g id="eyeR" transform="translate(15.5, -3)">
+      <ellipse rx="8.6" ry="8.2" fill="url(#irisGrad)"/>
+      <ellipse id="eyeRPupil" rx="3.9" ry="4.6" style="fill: var(--pupil)"/>
+      <circle cx="-2.752" cy="-3.1159999999999997" r="2.2" style="fill: var(--pet-glint)" opacity="0.95"/>
+      <circle cx="2.2359999999999998" cy="2.4599999999999995" r="1" style="fill: var(--pet-glint)" opacity="0.45"/>
+      <rect id="eyeRLid" x="-9.6" y="-9.7" width="19.2" height="0" rx="3" style="fill: var(--coat)"/>
+      <ellipse rx="9.2" ry="8.799999999999999" fill="none" style="stroke: var(--rim)" stroke-width="1.1" opacity="0.6"/>
+    </g>
+    <ellipse cx="0" cy="8.5" rx="6" ry="4.6" style="fill: var(--nose)"/>
+       <ellipse cx="-1.8" cy="7" rx="1.7" ry="1" style="fill: var(--pet-glint-2)" opacity="0.4"/>
+    <path id="mouth" d="M 0 12 Q -6 18 -12 13 M 0 12 Q 6 18 12 13" fill="none" style="stroke: var(--mouth)" stroke-width="2.2" stroke-linecap="round"/>
+       <g id="mouthOpen" opacity="0">
+         <path d="M -10 11 Q 0 28 10 11 Q 0 18 -10 11 Z" style="fill: var(--mouth)"/>
+         <path id="tongue" d="M -4 17 Q 0 31 4 17 Z" style="fill: var(--tongue)"/>
+       </g>
+    
+  </g>
+
+  <g id="stateFx" aria-hidden="true">
+    <g id="zzz" opacity="0" transform="translate(154, 88)">
+      <g class="pet-zz">
+        <path d="M 3.2 -4.6 A 5.4 5.4 0 1 0 3.2 4.6 A 4.1 4.1 0 1 1 3.2 -4.6 Z" style="fill: var(--pet-zzz-1)"/>
+      </g>
+      <g class="pet-zz pet-zz-2" transform="translate(10 -8)">
+        <path d="M 0 -2.2 L 0.62 -0.62 L 2.2 0 L 0.62 0.62 L 0 2.2 L -0.62 0.62 L -2.2 0 L -0.62 -0.62 Z" style="fill: var(--pet-zzz-2)"/>
+      </g>
+      <g class="pet-zz pet-zz-3" transform="translate(16 -15)">
+        <path d="M 0 -1.5 L 0.42 -0.42 L 1.5 0 L 0.42 0.42 L 0 1.5 L -0.42 0.42 L -1.5 0 L -0.42 -0.42 Z" style="fill: var(--pet-zzz-3)"/>
+      </g>
+    </g>
+    <g id="thinkDots" opacity="0" transform="translate(130, 62.099999999999994)">
+      <circle class="pet-dot" r="2.6" cx="-10" cy="0" style="fill: var(--pet-think)"/>
+      <circle class="pet-dot pet-dot-2" r="2.6" cx="0" cy="0" style="fill: var(--pet-think)"/>
+      <circle class="pet-dot pet-dot-3" r="2.6" cx="10" cy="0" style="fill: var(--pet-think)"/>
+    </g>
+    <g id="badge" opacity="0" transform="translate(179.9, 76.1)">
+      <circle id="badgeBg" r="10" style="fill: var(--pet-badge-done)"/>
+      <path id="badgeCheck" d="M -4 0.5 L -1.2 3.2 L 4.2 -3" fill="none" style="stroke: var(--pet-badge-check)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="badgeBang" d="M 0 -4.2 V 1 M 0 3.4 V 3.7" fill="none" style="stroke: var(--pet-badge-bang)" stroke-width="2.2" stroke-linecap="round" opacity="0"/>
+    </g>
+    <g id="bubble" opacity="0" transform="translate(78.1, 68.1)">
+      <rect x="-26" y="-30" width="52" height="24" rx="8" style="fill: var(--pet-bubble-bg); stroke: var(--pet-bubble-line)"/>
+      <text id="bubbleText" x="0" y="-13" text-anchor="middle" font-size="11" style="fill: var(--pet-bubble-ink)">!</text>
+      <path d="M -4 -6 L 2 -6 L 6 1 Z" style="fill: var(--pet-bubble-bg)"/>
+    </g>
+  </g>
+</svg>
+          </div>
+        </div>
+        <section class="hud" id="hudDemo" aria-label="HUD 交互演示">
+          <header class="hud-bar">
+            <svg class="hud-paw" viewBox="0 0 32 32" aria-hidden="true"><g fill="currentColor"><ellipse cx="16" cy="20" rx="6.4" ry="5"/><ellipse cx="8.6" cy="13.6" rx="2.6" ry="3.4"/><ellipse cx="13.4" cy="10" rx="2.6" ry="3.4"/><ellipse cx="18.6" cy="10" rx="2.6" ry="3.4"/><ellipse cx="23.4" cy="13.6" rx="2.6" ry="3.4"/></g></svg>
+            <span class="hud-brand">ClawDock</span>
+            <span class="hud-provider" id="hudProvider">cc 只读</span>
+            <kbd class="hud-kbd" aria-hidden="true">Esc</kbd>
+          </header>
+          <div class="hud-body" id="hudLines" aria-live="polite">
+            <noscript><p>演示需要 JavaScript；页面其余内容不受影响。</p></noscript>
+          </div>
+          <footer class="hud-input" aria-hidden="true">
+            <span class="hud-prompt">›</span>
+            <span class="hud-cmd" id="hudCmdText"></span><span class="hud-caret" id="hudIdleCaret"></span>
+          </footer>
+        </section>
+        <p class="hud-caption">HUD 为内置演示脚本，模拟真实交互</p>
+      </div>
+
+      <div class="stage-controls">
+        <div class="ctl-group" role="group" aria-label="选择宠物">
+          <button class="pill" data-pet="dog" aria-pressed="true" type="button">广西田园犬</button>
+          <button class="pill" data-pet="cat" aria-pressed="false" type="button">暹罗猫</button>
+        </div>
+        <div class="ctl-group" role="group" aria-label="体验宠物状态">
+          <button class="pill pill--sm" data-state="idle" aria-pressed="true" type="button">空闲</button>
+          <button class="pill pill--sm" data-state="drag_hover" aria-pressed="false" type="button">接住文件</button>
+          <button class="pill pill--sm" data-state="thinking" aria-pressed="false" type="button">Agent 思考</button>
+          <button class="pill pill--sm" data-state="remind" aria-pressed="false" type="button">到点提醒</button>
+        </div>
+        <div class="ctl-group" role="group" aria-label="HUD 演示预设">
+          <button class="pill pill--sm pill--demo" data-preset="drop" aria-pressed="false" type="button">拖入报错日志</button>
+          <button class="pill pill--sm pill--demo" data-preset="todo" aria-pressed="false" type="button">/t 待办</button>
+          <button class="pill pill--sm pill--demo" data-preset="remind" aria-pressed="false" type="button">/r 25m 喝水</button>
+          <button class="pill pill--sm pill--demo" data-preset="model" aria-pressed="false" type="button">切换模型</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="band" aria-label="工程预算">
+  <div class="band-sheet" aria-hidden="true"></div>
+  <div class="container band-grid">
+    <div class="figure"><p class="figure-num num">&lt; 8MB</p><p class="figure-unit">安装包体积</p></div>
+    <div class="figure"><p class="figure-num num">&lt; 55MB</p><p class="figure-unit">常驻内存</p></div>
+    <div class="figure"><p class="figure-num num">&lt; 0.3%</p><p class="figure-unit">空闲 CPU</p></div>
+    <div class="figure"><p class="figure-num num">0 项</p><p class="figure-unit">系统权限申请</p></div>
+  </div>
+  <p class="container band-note">工程预算，来自仓库内的 TECHNICAL_DESIGN.md 验收口径。</p>
+</section>
+
+<section class="features" id="features">
+  <div class="container">
+    <h2>它会的四件事</h2>
+    <p class="standfirst">全部本地运行，只读优先，进程树零残留。</p>
+    <div class="feature-grid">
+      <article class="feature feature--wide">
+        <div class="feature-head">
+          <svg class="icon feature-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5L13.5 3Z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M13.5 3v5.5H19M9 13h6M9 16.5h6M9 9.5h2"/></svg>
+          <h3>拖文件，只读分析</h3>
+        </div>
+        <p>把报错日志或整段代码拖到它身上：自动推导 Git 根目录作为工作目录，敏感凭证标红拦截，大文件只传路径与头部摘要。</p>
+        <p class="code-line" aria-label="被拦截的敏感文件模式">.env*、*.pem、id_rsa* 全部拦截</p>
+      </article>
+      <article class="feature feature--narrow">
+        <div class="feature-head">
+          <svg class="icon feature-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v14H4z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="m7.5 9.5 2.5 2.5-2.5 2.5M12.5 14.5H16"/></svg>
+          <h3>四大 CLI 即插即用</h3>
+        </div>
+        <p>Claude Code、Codex、Antigravity、WorkBuddy 开箱即用，custom 模板一行接入任意 CLI，模型列表由本机动态探测。</p>
+        <p class="code-line">Ctrl+Tab 秒切 Agent</p>
+      </article>
+      <article class="feature feature--narrow">
+        <div class="feature-head">
+          <svg class="icon feature-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 15 18 9Z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M10 19.5a2 2 0 0 0 4 0"/></svg>
+          <h3>待办与提醒</h3>
+        </div>
+        <p>/t 极简待办；/r 支持 25m、17:30、daily 09:00。到点它拍拍屏幕提醒你，Enter 知道了，S 延后十分钟。</p>
+        <p class="code-line">/r 25m 喝水</p>
+      </article>
+      <article class="feature feature--wide">
+        <div class="feature-head">
+          <svg class="icon feature-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 3 4.5 6v6c0 4.5 3.2 7.4 7.5 9 4.3-1.6 7.5-4.5 7.5-9V6L12 3Z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="m9 11.5 2.2 2.2L15.5 9.4"/></svg>
+          <h3>轻得像不存在</h3>
+        </div>
+        <p>Tauri v2 原生壳，眼神跟随只读全局鼠标坐标，不监听键盘；皮肤是开放的 .petpack，2D 与 3D 渲染器皆可插入。</p>
+        <p class="code-line">64×64 Bitmask 像素穿透</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="quickstart" id="quickstart">
+  <div class="container">
+    <h2>三分钟跑起来</h2>
+    <p class="standfirst">Node ≥ 20、Rust stable，两条命令进入开发模式。</p>
+    <div class="quick-grid">
+      <div class="quick-code">
+        <pre class="code-block"><code>npm install
+npm run tauri dev</code></pre>
+        <p class="quick-check">验收口径：<code class="inline-code">npm run build</code>、<code class="inline-code">cargo test --lib</code></p>
+        <p class="quick-alt">只想用的话，直接去 <a href="https://github.com/AimerAndme/clawdock/releases/latest" rel="noopener">Releases</a> 下载安装包。</p>
+      </div>
+      <div class="quick-skins" id="skins">
+        <h3>换一只陪伴</h3>
+        <p>皮肤是改了后缀的 .petpack 文件夹，拖给桌宠即装即热载。基于内置骨骼改参数，画一只橘猫只要三行：</p>
+        <pre class="code-block" aria-label="petpack manifest 片段"><code>{
+  "rig": "siamese-cat",
+  "params": { "coat": "#FFA53D", "chub": 1.2 }
+}</code></pre>
+        <p class="quick-note">全部参数默认值见仓库 <span class="inline-code">rig-defaults.ts</span>。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="foot-fringe" aria-hidden="true"></div>
+  <div class="foot-sheet">
+    <div class="container foot-grid">
+      <div class="foot-brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><g fill="currentColor"><ellipse cx="16" cy="20" rx="6.4" ry="5"/><ellipse cx="8.6" cy="13.6" rx="2.6" ry="3.4"/><ellipse cx="13.4" cy="10" rx="2.6" ry="3.4"/><ellipse cx="18.6" cy="10" rx="2.6" ry="3.4"/><ellipse cx="23.4" cy="13.6" rx="2.6" ry="3.4"/></g></svg>
+        <span>ClawDock</span>
+      </div>
+      <nav class="foot-links" aria-label="页脚">
+        <a href="https://github.com/AimerAndme/clawdock" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/AimerAndme/clawdock/releases" rel="noopener">Releases</a>
+        <a href="https://github.com/AimerAndme/clawdock/issues" rel="noopener">Issues</a>
+      </nav>
+      <p class="foot-line">MIT 开源协议</p>
+      <p class="foot-line">本页的猫与狗，由 SvgRig2DRenderer 同源参数实时绘制。</p>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="./pet-stage.js"></script>
+</body>
+</html>

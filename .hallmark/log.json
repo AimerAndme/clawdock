@@ -1,5 +1,32 @@
 [
  {
+  "mode": "build",
+  "scope": "page",
+  "shape": "Workbench, stage-led hero",
+  "theme": "Hum (by request)",
+  "axes": "light/rounded-sans/chromatic-yellow, full-palette",
+  "hero": "Settled, copy left, live pet stage + HUD demo right",
+  "nav": "edge-aligned wordmark, anchors plus repo link, no bar",
+  "footer": "torn ink sheet mast",
+  "imagery": "the product itself, live",
+  "photos": [],
+  "sections": "hero(living stage) / pear figures band / features(4, checkerboard) / quickstart well / ink footer",
+  "signature": "SvgRig2DRenderer ported live, eyes on the cursor",
+  "waived": [
+   "47b",
+   "80"
+  ],
+  "dismissed": [
+   "23",
+   "41"
+  ],
+  "answered": [
+   "F4"
+  ],
+  "prompt": "ClawDock official site, Hum theme, living pet stage + HUD demo, site/ + GitHub Pages",
+  "date": "2026-12-18"
+ },
+ {
   "mode": "redesign",
   "depth": "full",
   "scope": "app",

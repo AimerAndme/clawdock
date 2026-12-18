@@ -1,0 +1,86 @@
+/* ClawDock site tokens — Hallmark Hum theme (scaffold) + the two real pet
+   palettes from src/windows/pet/renderer/rig-defaults.ts + the HUD panel.
+   Every colour and font literal on the page lives in this block. */
+:root {
+  color-scheme: light;
+
+  /* shared scale */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem);
+  --text-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
+  --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem);
+  --text-figure: clamp(2rem, 3vw + 0.75rem, 3rem);
+  --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem);
+  --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
+  --text-code: 0.8125rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
+  --container: 1360px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-sticky: 200; --z-sticky-nav: 300;
+
+  /* Hum palette */
+  --color-paper: oklch(97% 0.012 95); --color-paper-2: oklch(94.5% 0.018 95); --color-paper-3: oklch(91% 0.022 95);
+  --color-ink: oklch(20% 0.014 255); --color-ink-2: oklch(29% 0.014 255); --color-muted: oklch(47% 0.014 255);
+  --color-rule: oklch(87% 0.016 95);
+  --color-accent: oklch(87% 0.175 96); --color-accent-deep: oklch(72% 0.16 92); --color-accent-ink: oklch(20% 0.014 255);
+  --color-accent-2: oklch(50% 0.17 250); --color-accent-3: oklch(70% 0.2 22);
+  --color-mint: oklch(82% 0.15 152); --color-mint-deep: oklch(48% 0.12 155); --color-focus: oklch(50% 0.17 250);
+  --color-card: oklch(98.8% 0.007 95); --color-edge: oklch(83% 0.04 88); --color-fringe: oklch(99.2% 0.006 95);
+  --color-kraft: oklch(63% 0.085 62); --color-sand: oklch(77% 0.1 76); --color-sugar: oklch(89% 0.035 236);
+  --color-hill-1: oklch(94.5% 0.03 118); --color-hill-2: oklch(91.5% 0.045 135); --color-leaf: oklch(64% 0.15 150);
+
+  /* type: Chillax carries Latin, CJK falls to the system rounded sans */
+  --font-display: "Chillax", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-rounded, ui-sans-serif, sans-serif;
+  --font-body: var(--font-display);
+  --font-outlier: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-card: 24px; --radius-stock: 16px; --radius-input: 14px; --radius-pill: 999px; --rule-hair: 1px;
+  --shadow-card: 0 1px 2px oklch(20% 0.014 255 / 0.06), 0 12px 28px -14px oklch(20% 0.014 255 / 0.22);
+  --shadow-paper: drop-shadow(0 0 0.6px oklch(20% 0.014 255 / 0.32)) drop-shadow(1.5px 2.5px 1.5px oklch(20% 0.014 255 / 0.1)) drop-shadow(6px 14px 16px oklch(20% 0.014 255 / 0.13));
+  --tracking-display: -0.03em; --display-weight: 600;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* card-stock controls */
+  --control-h: 54px; --control-h-sm: 44px; --btn-edge: 5px;
+
+  /* paper material: fine grain + long fibre (feTurbulence data URIs) */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.045 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.09' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.03 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23f)'/%3E%3C/svg%3E");
+
+  /* torn paper edges (seeded value noise, gentle teeth) */
+  --torn-top: polygon(0% 62%, 4% 44%, 9% 66%, 14% 38%, 19% 58%, 25% 34%, 31% 60%, 37% 40%, 43% 64%, 50% 36%, 57% 58%, 63% 42%, 69% 66%, 76% 38%, 82% 56%, 88% 40%, 94% 62%, 100% 46%, 100% 100%, 0% 100%);
+  --torn-strip: polygon(0% 58%, 6% 34%, 13% 62%, 20% 40%, 28% 66%, 36% 38%, 44% 60%, 52% 34%, 60% 58%, 68% 42%, 76% 64%, 84% 38%, 92% 56%, 100% 44%, 100% 100%, 0% 100%);
+
+  /* ---- pet rig palettes (verbatim from rig-defaults.ts) ---- */
+  --cat-coat: #F4E5CF; --cat-coat-shade: #D9BC97; --cat-belly: #FCF5E8; --cat-point: #4A3126;
+  --cat-inner-ear: #A96F60; --cat-ear-tip: #3A251C; --cat-iris: #92D4F8; --cat-iris-deep: #2E7CC9;
+  --cat-rim: #2A1A12; --cat-pupil: #10151D; --cat-nose: #8A5548; --cat-mouth: #2B1A13;
+  --cat-tongue: #F39AA6; --cat-blush: #F2A6A0; --cat-whisker: #FFF9EE;
+
+  --dog-coat: #E5A94F; --dog-coat-shade: #BF812B; --dog-belly: #F9EBCB; --dog-point: #26201B;
+  --dog-inner-ear: #E9B49B; --dog-ear-tip: #C98A34; --dog-iris: #8A5A2C; --dog-iris-deep: #3B2410;
+  --dog-rim: #1E1915; --dog-pupil: #0A0806; --dog-nose: #17120F; --dog-mouth: #1E1915;
+  --dog-tongue: #F38FA0; --dog-blush: #F2B48C; --dog-whisker: #FFF6E6;
+
+  /* shared rig accents (state glyphs from SvgRig2DRenderer.ts) */
+  --pet-glint: #FFFDF6; --pet-glint-2: #FFF6EC; --pet-shadow-ink: #141210;
+  --pet-zzz-1: #9FB6CF; --pet-zzz-2: #C7D6E4; --pet-zzz-3: #DCE6EF; --pet-think: #9AA4AD;
+  --pet-badge-done: #1D3A2A; --pet-badge-check: #97C08A; --pet-badge-err: #3A1D1D; --pet-badge-bang: #E2796B;
+  --pet-bubble-bg: #1B1D21; --pet-bubble-line: #33363C; --pet-bubble-ink: #E9E7E1;
+
+  /* active rig palette — remapped by [data-pet] in styles.css */
+  --coat: var(--dog-coat); --coat-shade: var(--dog-coat-shade); --belly: var(--dog-belly);
+  --point: var(--dog-point); --inner-ear: var(--dog-inner-ear); --ear-tip: var(--dog-ear-tip);
+  --iris: var(--dog-iris); --iris-deep: var(--dog-iris-deep); --rim: var(--dog-rim);
+  --pupil: var(--dog-pupil); --nose: var(--dog-nose); --mouth: var(--dog-mouth);
+  --tongue: var(--dog-tongue); --blush: var(--dog-blush); --whisker: var(--dog-whisker);
+
+  /* ---- HUD demo panel (the product's own dark instrument) ---- */
+  --hud-bg: oklch(24% 0.012 85); --hud-bg-2: oklch(28% 0.014 85); --hud-bg-3: oklch(33% 0.014 85);
+  --hud-ink: oklch(91% 0.008 90); --hud-muted: oklch(68% 0.012 85); --hud-line: oklch(38% 0.014 85);
+  --hud-pear: oklch(83% 0.155 95); --hud-pear-ink: oklch(26% 0.05 92);
+  --hud-mint: oklch(80% 0.12 152); --hud-coral: oklch(73% 0.17 25); --hud-focus: oklch(75% 0.13 250);
+  --hud-radius: 18px;
+}
