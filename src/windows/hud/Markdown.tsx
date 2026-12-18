@@ -1,7 +1,8 @@
 /**
  * Minimal markdown rendering for streamed agent output: fenced code blocks
- * with a copy button, inline code, bold and links. No external dependency —
- * the HUD stays lean and predictable.
+ * with a copy button, inline code, bold, links, `#`–`###` headings,
+ * unordered/ordered lists and `>` quotes. No external dependency — the HUD
+ * stays lean and predictable.
  */
 import { useState } from 'preact/hooks';
 import { api } from './api';
@@ -11,6 +12,13 @@ interface Block {
   kind: 'code' | 'text';
   lang?: string;
   content: string;
+}
+
+interface Piece {
+  kind: 'p' | 'h1' | 'h2' | 'h3' | 'quote' | 'ul' | 'ol';
+  /** paragraph/heading/quote source; per-item source for lists. */
+  text: string;
+  items?: string[];
 }
 
 export function parseBlocks(src: string): Block[] {
@@ -43,6 +51,69 @@ export function parseBlocks(src: string): Block[] {
     blocks.push({ kind: 'text', content: buf.join('\n') });
   }
   return blocks;
+}
+
+/** Split a plain-text block into paragraphs / headings / lists / quotes. */
+export function parsePieces(src: string): Piece[] {
+  const pieces: Piece[] = [];
+  const lines = src.split('\n');
+  let para: string[] = [];
+  let list: { kind: 'ul' | 'ol' | 'quote'; items: string[] } | null = null;
+
+  const flushPara = () => {
+    if (para.length) {
+      pieces.push({ kind: 'p', text: para.join('\n') });
+      para = [];
+    }
+  };
+  const flushList = () => {
+    if (list) {
+      pieces.push({ kind: list.kind, text: '', items: list.items });
+      list = null;
+    }
+  };
+
+  for (const line of lines) {
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+    const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    const quoted = line.match(/^\s*>\s?(.*)$/);
+    if (heading) {
+      flushPara();
+      flushList();
+      pieces.push({ kind: `h${heading[1].length}` as Piece['kind'], text: heading[2] });
+    } else if (bullet) {
+      flushPara();
+      if (list?.kind !== 'ul') {
+        flushList();
+        list = { kind: 'ul', items: [] };
+      }
+      list.items.push(bullet[1]);
+    } else if (ordered) {
+      flushPara();
+      if (list?.kind !== 'ol') {
+        flushList();
+        list = { kind: 'ol', items: [] };
+      }
+      list.items.push(ordered[1]);
+    } else if (quoted) {
+      flushPara();
+      if (list?.kind !== 'quote') {
+        flushList();
+        list = { kind: 'quote', items: [] };
+      }
+      list.items.push(quoted[1]);
+    } else if (line.trim() === '') {
+      flushPara();
+      flushList();
+    } else {
+      flushList();
+      para.push(line);
+    }
+  }
+  flushPara();
+  flushList();
+  return pieces;
 }
 
 function renderInline(text: string) {
@@ -107,6 +178,64 @@ function CodeBlock({ lang, content }: { lang?: string; content: string }) {
   );
 }
 
+function TextBlock({ content }: { content: string }) {
+  const pieces = parsePieces(content);
+  return (
+    <>
+      {pieces.map((p, i) => {
+        switch (p.kind) {
+          case 'h1':
+            return (
+              <div key={i} class="md-h1">
+                {renderInline(p.text)}
+              </div>
+            );
+          case 'h2':
+            return (
+              <div key={i} class="md-h2">
+                {renderInline(p.text)}
+              </div>
+            );
+          case 'h3':
+            return (
+              <div key={i} class="md-h3">
+                {renderInline(p.text)}
+              </div>
+            );
+          case 'quote':
+            return (
+              <blockquote key={i} class="md-quote hud-selectable">
+                {renderInline(p.items!.join('\n'))}
+              </blockquote>
+            );
+          case 'ul':
+            return (
+              <ul key={i} class="md-list">
+                {p.items!.map((item, j) => (
+                  <li key={j}>{renderInline(item)}</li>
+                ))}
+              </ul>
+            );
+          case 'ol':
+            return (
+              <ol key={i} class="md-list md-list-ol">
+                {p.items!.map((item, j) => (
+                  <li key={j}>{renderInline(item)}</li>
+                ))}
+              </ol>
+            );
+          default:
+            return (
+              <div key={i} class="whitespace-pre-wrap break-words">
+                {renderInline(p.text)}
+              </div>
+            );
+        }
+      })}
+    </>
+  );
+}
+
 export function Markdown({ text }: { text: string }) {
   const blocks = parseBlocks(text);
   return (
@@ -115,9 +244,7 @@ export function Markdown({ text }: { text: string }) {
         b.kind === 'code' ? (
           <CodeBlock key={i} lang={b.lang} content={b.content} />
         ) : (
-          <div key={i} class="whitespace-pre-wrap break-words">
-            {renderInline(b.content)}
-          </div>
+          <TextBlock key={i} content={b.content} />
         ),
       )}
     </div>

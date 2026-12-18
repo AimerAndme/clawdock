@@ -1,9 +1,13 @@
 /**
  * Command input: slash-command parsing + keyboard contract
- * (Enter send · ↑/↓ history · Ctrl+Tab switch agent handled at App level).
+ * (Enter send · Shift+Enter newline · ↑/↓ history · Ctrl+Tab switch agent
+ * handled at App level · Esc bubbles up to the App-level window listener).
  */
 import { useEffect, useRef } from 'preact/hooks';
 import { IconInfo, IconPrompt } from './icons';
+
+/** Auto-grow cap: ~5 lines before the textarea starts scrolling. */
+const DOCK_INPUT_MAX_H = 108;
 
 export interface SlashHandlers {
   onSend: (text: string) => void;
@@ -97,12 +101,23 @@ export function CommandInput({
   hint: string | null;
   disabled?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const histIdx = useRef<number>(-1);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // History browse cursor: -1 = not browsing; 0 = newest … history.length-1 = oldest.
+  const histIdx = useRef(-1);
+  // Draft the user typed before entering history browse; restored on ↓ at the bottom.
+  const draft = useRef('');
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  // auto-height: grow with content, scroll past ~5 lines
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, DOCK_INPUT_MAX_H)}px`;
+  }, [value]);
 
   return (
     <div class="dock">
@@ -110,38 +125,65 @@ export function CommandInput({
         <span class="prompt-glyph" aria-hidden="true">
           <IconPrompt size={14} />
         </span>
-        <input
+        <textarea
           ref={inputRef}
           class="dock-input"
+          rows={1}
           placeholder={disabled ? 'agent 运行中…' : '问题或指令，/help 查看全部'}
           aria-label="问题或指令"
           value={value}
           disabled={disabled}
-          onInput={(e) => onInput((e.target as HTMLInputElement).value)}
+          onInput={(e) => onInput((e.target as HTMLTextAreaElement).value)}
           onKeyDown={(e) => {
+            // IME composition: the Enter that confirms a candidate must not send.
+            const composing = e.isComposing || e.keyCode === 229;
             if (e.key === 'Enter') {
+              if (composing) return;
+              if (e.shiftKey) return; // soft newline
+              e.preventDefault();
               const raw = value;
               onInput('');
               histIdx.current = -1;
+              draft.current = '';
               onSubmit(raw);
-            } else if (e.key === 'ArrowUp' && !value) {
-              if (history.length) {
-                histIdx.current = histIdx.current < 0 ? history.length - 1 : Math.max(0, histIdx.current - 1);
-                onInput(history[histIdx.current]);
+            } else if (e.key === 'ArrowUp') {
+              // browse history: continue paging even when the input is non-empty
+              if (histIdx.current >= 0) {
+                e.preventDefault();
+                if (histIdx.current < history.length - 1) {
+                  histIdx.current += 1;
+                  onInput(history[histIdx.current]);
+                }
+              } else if (!value && history.length) {
+                e.preventDefault();
+                draft.current = value;
+                histIdx.current = 0;
+                onInput(history[0]);
               }
-              e.preventDefault();
-            } else if (e.key === 'ArrowDown' && !value) {
-              if (histIdx.current >= 0 && histIdx.current < history.length - 1) {
-                histIdx.current += 1;
-                onInput(history[histIdx.current]);
-              } else {
-                histIdx.current = -1;
-                onInput('');
+            } else if (e.key === 'ArrowDown') {
+              if (histIdx.current >= 0) {
+                e.preventDefault();
+                if (histIdx.current > 0) {
+                  histIdx.current -= 1;
+                  onInput(history[histIdx.current]);
+                } else {
+                  // past the newest entry: restore the pre-browse draft
+                  histIdx.current = -1;
+                  onInput(draft.current);
+                }
               }
-              e.preventDefault();
             } else if (e.key === 'Escape') {
-              // App-level handler decides (banner / abort / hide)
-              e.stopPropagation();
+              // no stopPropagation: the App-level window listener decides
+              // (banner → back to chat → abort stream → hide HUD)
+            } else if (
+              histIdx.current >= 0 &&
+              e.key.length === 1 &&
+              !e.metaKey &&
+              !e.ctrlKey &&
+              !e.altKey
+            ) {
+              // the user edits a recalled entry: leave history browse mode
+              histIdx.current = -1;
             }
           }}
         />

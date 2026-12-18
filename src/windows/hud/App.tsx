@@ -4,7 +4,6 @@
  * here so it works no matter which element holds focus.
  */
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { listen } from '@tauri-apps/api/event';
 import type {
   AppConfigView,
   AttachmentInfo,
@@ -15,12 +14,13 @@ import type {
   ProviderStatus,
   QuickAction,
   Reminder,
+  SessionInfo,
   SettingsUpdate,
   Todo,
   UpdateStatus,
 } from '../../shared/types';
 import { api, events, type PromptResult } from './api';
-import { ChatView, StatusBar, type ChatTurn } from './ChatView';
+import { AttachmentCapsule, ChatView, StatusBar, type ChatTurn } from './ChatView';
 import { TaskView } from './TaskView';
 import { DoctorView } from './DoctorView';
 import { SettingsView } from './SettingsView';
@@ -54,6 +54,8 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [updateBadge, setUpdateBadge] = useState<string | null>(null);
   const [mcp, setMcp] = useState<McpStatus | null>(null);
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [petScale, setPetScaleState] = useState(1);
 
   const sessionRef = useRef<{ id: string | null; externalSid: string | null }>({ id: null, externalSid: null });
   const streamingRef = useRef(false);
@@ -78,6 +80,23 @@ export function App() {
     ]);
   }, []);
 
+  /** Restore a stored session's transcript into the live view. */
+  const adoptSession = useCallback((s: SessionInfo): ChatTurn[] => {
+    sessionRef.current = { id: s.id, externalSid: s.external_sid || null };
+    return s.messages.map((m) => ({
+      ...m,
+      status: m.status === 'streaming' ? ('aborted' as const) : m.status,
+      streaming: false,
+    }));
+  }, []);
+
+  const refreshSessions = useCallback(() => {
+    void api
+      .listSessions(null, 10)
+      .then(setSessions)
+      .catch(() => undefined);
+  }, []);
+
   /* ---------------- boot ---------------- */
   useEffect(() => {
     void api.getAppConfig().then((cfg) => {
@@ -87,10 +106,23 @@ export function App() {
     void api.getPets().then(setPets);
     void api.getProviderStatuses().then(setProviders);
     refreshTasks();
+    void api.getPetScale().then(setPetScaleState).catch(() => undefined);
     void api.checkUpdate().then((s: UpdateStatus) => {
       if (s.state === 'available' && s.latest_version) setUpdateBadge(s.latest_version);
     });
     void api.getMcpStatus().then(setMcp);
+    // restore the most recent session (if any) so a restart keeps context
+    void api
+      .listSessions(null, 10)
+      .then((list) => {
+        setSessions(list);
+        const latest = list[0];
+        if (latest && latest.messages.length) {
+          setTurns(adoptSession(latest));
+          pushSystem(`已恢复上次会话（${latest.messages.length} 条消息），/new 或状态栏可开启新会话`);
+        }
+      })
+      .catch(() => undefined);
 
     const unlisteners: Array<() => void> = [];
     void (async () => {
@@ -118,8 +150,8 @@ export function App() {
       );
       // drops land on the pet window; it forwards the paths here
       unlisteners.push(
-        await listen<string[]>('hud://dropped', (ev) => {
-          void handleDrop(ev.payload);
+        await events.onDropped((paths) => {
+          void handleDrop(paths);
         }),
       );
       unlisteners.push(
@@ -248,9 +280,10 @@ export function App() {
       } finally {
         streamingRef.current = false;
         setStreaming(false);
+        refreshSessions();
       }
     },
-    [feed, providerId, unlocked, config],
+    [feed, providerId, unlocked, config, refreshSessions],
   );
 
   const stop = useCallback(() => {
@@ -302,6 +335,29 @@ export function App() {
     sessionRef.current = { id: null, externalSid: null };
     pushSystem('已开启新会话，下一次提问不再复用上下文');
   }, [pushSystem]);
+
+  /** Switch the live transcript to a stored session and keep it resumable. */
+  const pickSession = useCallback(
+    (id: string) => {
+      const target = sessions.find((s) => s.id === id);
+      if (!target) return;
+      setView('chat');
+      if (!target.messages.length) {
+        sessionRef.current = { id: target.id, externalSid: target.external_sid || null };
+        pushSystem(`已切换会话：${target.title || target.cwd}（暂无消息记录）`);
+        return;
+      }
+      setTurns(adoptSession(target));
+      pushSystem(`已切换会话：${target.title || target.cwd}（${target.messages.length} 条消息）`);
+    },
+    [sessions, adoptSession, pushSystem],
+  );
+
+  /** Pet size tier: resize + persist through the backend (ui-state.json). */
+  const applyPetScale = useCallback((scale: number) => {
+    setPetScaleState(scale);
+    void api.setPetSize(260 * scale, 240 * scale).catch((err) => console.error('set_pet_size failed', err));
+  }, []);
 
   /* ---------------- slash commands ---------------- */
   const runUpdate = useCallback(async () => {
@@ -613,7 +669,14 @@ export function App() {
         </div>
       )}
 
-      {view === 'chat' && <ChatView turns={turns} attachments={feed?.attachments ?? []} onUnlock={(path) => setUnlocked((prev) => new Set([...prev, path]))} />}
+      {view === 'chat' && (
+        <ChatView
+          turns={turns}
+          attachments={feed?.attachments ?? []}
+          onUnlock={(path) => setUnlocked((prev) => new Set([...prev, path]))}
+          onCmd={(cmd) => onSlashSubmit(cmd)}
+        />
+      )}
       {view === 'tasks' && (
         <TaskView
           todos={todos}
@@ -642,6 +705,8 @@ export function App() {
             config={config}
             pets={pets}
             providers={providers}
+            petScale={petScale}
+            onSetPetScale={applyPetScale}
             onSave={saveSettings}
             onOpenConfig={() => void api.openConfigFile()}
             onRefreshProviders={async () => {
@@ -660,26 +725,51 @@ export function App() {
           <div class="loading-note">加载设置中…</div>
         ))}
 
-      <StatusBar
-        providerId={providerId}
-        providers={providers}
-        onSwitchProvider={setProviderId}
-        model={providers.find((p) => p.id === providerId)?.model ?? ''}
-        modelOptions={providers.find((p) => p.id === providerId)?.model_options ?? []}
-        onSetModel={setModel}
-        onRefreshModels={() => void refreshModels(providerId)}
-        refreshingModels={refreshingModels}
-        streaming={streaming}
-        onStop={stop}
-        cwd={feed?.cwd ?? null}
-        cwdWarning={feed?.warning ?? null}
-        onNewSession={newSession}
-        quickActions={qa}
-        onQuickAction={(a) => void send(a.prompt, `${a.label}：${a.prompt}`)}
-        attachmentsCount={feed?.attachments.length ?? 0}
-        updateBadge={updateBadge}
-        onUpdate={() => void runUpdate()}
-      />
+      {/* pending-feed preview bar: inspect, unlock or drop attachments pre-send */}
+      {view === 'chat' && feed && feed.attachments.length > 0 && (
+        <div class="feed-bar">
+          {feed.attachments.map((a) => (
+            <AttachmentCapsule
+              key={a.path}
+              a={a}
+              onUnlock={(path) => setUnlocked((prev) => new Set([...prev, path]))}
+              onRemove={() =>
+                setFeed((f) => {
+                  if (!f) return f;
+                  const atts = f.attachments.filter((x) => x.path !== a.path);
+                  return atts.length ? { ...f, attachments: atts } : null;
+                })
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      {view === 'chat' && (
+        <StatusBar
+          providerId={providerId}
+          providers={providers}
+          onSwitchProvider={setProviderId}
+          model={providers.find((p) => p.id === providerId)?.model ?? ''}
+          modelOptions={providers.find((p) => p.id === providerId)?.model_options ?? []}
+          onSetModel={setModel}
+          onRefreshModels={() => void refreshModels(providerId)}
+          refreshingModels={refreshingModels}
+          streaming={streaming}
+          onStop={stop}
+          cwd={feed?.cwd ?? null}
+          cwdWarning={feed?.warning ?? null}
+          onNewSession={newSession}
+          quickActions={qa}
+          onQuickAction={(a) => void send(a.prompt, `${a.label}：${a.prompt}`)}
+          attachmentsCount={feed?.attachments.length ?? 0}
+          updateBadge={updateBadge}
+          onUpdate={() => void runUpdate()}
+          sessions={sessions}
+          activeSessionId={sessionRef.current.id}
+          onPickSession={pickSession}
+        />
+      )}
 
       <CommandInput
         value={input}

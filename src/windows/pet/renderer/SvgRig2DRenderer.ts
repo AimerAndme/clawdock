@@ -46,6 +46,27 @@ function esc(s: string): string {
 }
 
 /* ------------------------------------------------------------------ */
+/* Bubble text metrics (canvas measure with CJK-aware fallback)        */
+/* ------------------------------------------------------------------ */
+let textCanvas: HTMLCanvasElement | null = null;
+
+function measureTextWidth(s: string, fontPx: number): number {
+  try {
+    textCanvas ??= document.createElement('canvas');
+    const ctx = textCanvas.getContext('2d');
+    if (ctx) {
+      ctx.font = `${fontPx}px -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif`;
+      return ctx.measureText(s).width;
+    }
+  } catch {
+    /* headless / detached DOM — fall through to the estimate */
+  }
+  let w = 0;
+  for (const ch of s) w += ch.charCodeAt(0) > 0x2e80 ? fontPx : fontPx * 0.56;
+  return w;
+}
+
+/* ------------------------------------------------------------------ */
 /* SVG construction                                                    */
 /* ------------------------------------------------------------------ */
 function earPaths(p: RigParams): { left: string; right: string; innerL: string; innerR: string } {
@@ -173,8 +194,8 @@ function buildSvg(p: RigParams): string {
        <path d="M 176 190 Q 202 187 203 162" fill="none" stroke="${esc(p.earTip)}" stroke-width="6" stroke-linecap="round" opacity="0.85"/>`;
 
   const socks = isCat
-    ? `<ellipse cx="112" cy="211" rx="11.5" ry="7" fill="${esc(p.point)}" opacity="${p.pointSoft}"/>
-       <ellipse cx="148" cy="211" rx="11.5" ry="7" fill="${esc(p.point)}" opacity="${p.pointSoft}"/>`
+    ? `<ellipse cx="112" cy="211" rx="12" ry="7.2" fill="${esc(p.point)}" opacity="${Math.min(1, p.pointSoft + 0.07)}"/>
+       <ellipse cx="148" cy="211" rx="12" ry="7.2" fill="${esc(p.point)}" opacity="${Math.min(1, p.pointSoft + 0.07)}"/>`
     : '';
 
   const toes = `<g stroke="${esc(p.coatShade)}" stroke-width="1.2" stroke-linecap="round" opacity="0.55" fill="none">
@@ -216,15 +237,19 @@ function buildSvg(p: RigParams): string {
 
   <ellipse id="shadow" cx="${BODY_CX}" cy="${BODY_CY + ry * 0.62 + 6}" rx="${rx + 14}" ry="12" fill="url(#shadowGrad)"/>
 
+  <g id="aura" opacity="0" transform-origin="130 168">
+    <ellipse class="aura-ring" cx="130" cy="168" rx="98" ry="90" fill="none" stroke="var(--accent, #E08E52)" stroke-width="1.6" stroke-dasharray="5 7" stroke-linecap="round" opacity="0.85"/>
+  </g>
+
   <g id="tail" transform-origin="174 194">${tail}</g>
 
   <g id="body">
     <ellipse cx="${BODY_CX}" cy="${BODY_CY}" rx="${rx}" ry="${ry}" fill="url(#coatGrad)"/>
     <ellipse cx="${BODY_CX - 8}" cy="${BODY_CY - ry * 0.42}" rx="${rx * 0.52}" ry="${ry * 0.42}" fill="${esc(p.belly)}" opacity="0.3"/>
     <ellipse cx="${BODY_CX}" cy="${BODY_CY + 6}" rx="${rx * 0.62}" ry="${ry * 0.66}" fill="${esc(p.belly)}" opacity="0.9"/>
-    ${socks}
     <ellipse cx="112" cy="211" rx="11.5" ry="7" fill="${esc(p.coat)}"/>
     <ellipse cx="148" cy="211" rx="11.5" ry="7" fill="${esc(p.coat)}"/>
+    ${socks}
     ${toes}
   </g>
 
@@ -275,7 +300,7 @@ function buildSvg(p: RigParams): string {
       <path id="badgeBang" d="M 0 -4.2 V 1 M 0 3.4 V 3.7" fill="none" stroke="#E2796B" stroke-width="2.2" stroke-linecap="round" opacity="0"/>
     </g>
     <g id="bubble" opacity="0" transform="translate(${HEAD_CX - headR(p) - 6}, ${HEAD_CY - headR(p) - 10})">
-      <rect x="-26" y="-30" width="52" height="24" rx="8" fill="#1B1D21" stroke="#33363C"/>
+      <rect id="bubbleRect" x="-26" y="-30" width="52" height="24" rx="8" fill="#1B1D21" stroke="#33363C"/>
       <text id="bubbleText" x="0" y="-13" text-anchor="middle" font-size="11" fill="#E9E7E1">!</text>
       <path d="M -4 -6 L 2 -6 L 6 1 Z" fill="#1B1D21"/>
     </g>
@@ -315,6 +340,8 @@ export class SvgRig2DRenderer implements IPetRenderer {
   private blinkAt = 2.4;
   private blinkUntil = 0;
   private microAt = 7;
+  /** Next thinking-state nod/ear-twitch micro-action. */
+  private thinkPulseAt = 0;
 
   private lastMaskAt = 0;
   private maskKey = '';
@@ -329,8 +356,8 @@ export class SvgRig2DRenderer implements IPetRenderer {
     if (!this.svg) throw new Error('svg mount failed');
     for (const id of [
       'head', 'earL', 'earR', 'eyeL', 'eyeR', 'eyeLPupil', 'eyeRPupil',
-      'eyeLLid', 'eyeRLid', 'mouth', 'mouthOpen', 'body', 'tail', 'shadow',
-      'zzz', 'thinkDots', 'badge', 'badgeBg', 'badgeCheck', 'badgeBang', 'bubble', 'bubbleText', 'tongue',
+      'eyeLLid', 'eyeRLid', 'mouth', 'mouthOpen', 'body', 'tail', 'shadow', 'aura',
+      'zzz', 'thinkDots', 'badge', 'badgeBg', 'badgeCheck', 'badgeBang', 'bubble', 'bubbleRect', 'bubbleText', 'tongue',
     ]) {
       const el = this.svg.querySelector(`#${id}`);
       if (el) this.els[id] = el as unknown as SVGElement;
@@ -365,7 +392,35 @@ export class SvgRig2DRenderer implements IPetRenderer {
     }
     if (payload && typeof payload.text === 'string' && this.els.bubbleText) {
       const text = String(payload.text).slice(0, 26);
-      this.els.bubbleText.textContent = state === 'remind' ? text : '!';
+      if (state === 'remind') this.sizeBubble(text);
+      else this.els.bubbleText.textContent = '!';
+    }
+  }
+
+  /** Fit the reminder bubble to its text: adaptive width, ellipsis beyond
+   * ~118px of glyphs, and clamped so it never leaves the 260px stage. */
+  private sizeBubble(text: string): void {
+    const txt = this.els.bubbleText;
+    if (!txt) return;
+    const MAX_TEXT_W = 118;
+    let s = text;
+    let w = measureTextWidth(s, 11);
+    while (w > MAX_TEXT_W && s.length > 1) {
+      s = s.slice(0, -1);
+      w = measureTextWidth(`${s}…`, 11);
+    }
+    if (s !== text) s = `${s}…`;
+    txt.textContent = s;
+    const bw = Math.round(clamp(w + 20, 52, 150));
+    this.els.bubbleRect?.setAttribute('x', String(-bw / 2));
+    this.els.bubbleRect?.setAttribute('width', String(bw));
+    if (this.els.bubble) {
+      const baseX = HEAD_CX - headR(this.params) - 6;
+      const x = clamp(baseX, bw / 2 + 2, VIEW_W - bw / 2 - 2);
+      this.els.bubble.setAttribute(
+        'transform',
+        `translate(${x}, ${HEAD_CY - headR(this.params) - 10})`,
+      );
     }
   }
 
@@ -484,6 +539,18 @@ export class SvgRig2DRenderer implements IPetRenderer {
       else (Math.random() < 0.5 ? this.earTwL : this.earTwR).impulse(6);
     }
 
+    // thinking micro-actions: a gentle nod / ear-tip twitch on top of the
+    // bouncing dots so the pet reads as "working on it", not frozen
+    if (this.state === 'thinking') {
+      if (now >= this.thinkPulseAt) {
+        this.thinkPulseAt = now + 1500 + Math.random() * 1500;
+        this.squash.impulse(-2.2);
+        (Math.random() < 0.5 ? this.earTwL : this.earTwR).impulse(5);
+      }
+    } else {
+      this.thinkPulseAt = 0;
+    }
+
     if (this.revertAt !== null && now >= this.revertAt) {
       this.revertAt = null;
       this.state = this.streaming ? 'thinking' : 'idle';
@@ -594,6 +661,8 @@ export class SvgRig2DRenderer implements IPetRenderer {
     // state fx visibility
     if (e.zzz) e.zzz.setAttribute('opacity', this.state === 'sleep' ? '1' : '0');
     if (e.thinkDots) e.thinkDots.setAttribute('opacity', this.state === 'thinking' ? '1' : '0');
+    // drag-hover aura: "release to feed" halo (static under reduced motion)
+    if (e.aura) e.aura.setAttribute('opacity', this.state === 'drag_hover' ? '1' : '0');
     if (e.badge) {
       const show = this.state === 'done' || this.state === 'error';
       e.badge.setAttribute('opacity', show ? '1' : '0');

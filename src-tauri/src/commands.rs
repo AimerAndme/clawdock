@@ -858,10 +858,93 @@ pub fn start_hud_drag(app: AppHandle) {
 #[tauri::command]
 pub fn set_pet_size(app: AppHandle, width: f64, height: f64) {
     if let Some(pet) = app.get_webview_window(crate::window::PET) {
-        let scale = pet.scale_factor().unwrap_or(1.0);
-        let _ = pet.set_size(tauri::LogicalSize::new(width, height));
-        let _ = scale;
+        // derive the tier from the base rig size and persist it in ui-state.json
+        let scale = crate::window::clamp_pet_scale(
+            width / crate::window::PET_BASE_W,
+        );
+        let _ = height; // tier math anchors on width; height follows the 26:24 ratio
+        let mut ui = crate::window::UiState::load();
+        ui.pet_scale = Some(scale);
+        ui.save();
+        crate::window::resize_pet_centered(&pet, scale);
     }
+}
+
+#[tauri::command]
+pub fn get_pet_scale() -> f64 {
+    crate::window::UiState::load()
+        .pet_scale
+        .map(crate::window::clamp_pet_scale)
+        .unwrap_or(1.0)
+}
+
+/// Native right-click menu on the pet itself (never clipped by the small
+/// transparent stage window). Item ids intentionally reuse the tray handlers —
+/// the tray's `on_menu_event` closure is registered as a *global* menu
+/// listener, so popup-menu events route through the same match arms.
+#[tauri::command]
+pub fn show_pet_context_menu(app: AppHandle) -> Result<(), String> {
+    use tauri::menu::{CheckMenuItem, MenuBuilder, MenuItem, SubmenuBuilder};
+
+    let pet = app
+        .get_webview_window(crate::window::PET)
+        .ok_or_else(|| "pet window missing".to_string())?;
+
+    let ui = crate::window::UiState::load();
+    let active = ui
+        .active_pet
+        .unwrap_or_else(|| {
+            app.state::<Arc<AppState>>()
+                .config_snapshot()
+                .general
+                .active_pet
+                .clone()
+        });
+
+    let mut pet_items: Vec<tauri::menu::MenuItem<tauri::Wry>> = Vec::new();
+    for info in crate::pets::builtin_info().iter().chain(crate::pets::scan_user_pets().iter()) {
+        if let Some(m) = &info.manifest {
+            let mark = if m.id == active { "● " } else { "○ " };
+            let item = MenuItem::with_id(
+                &app,
+                &format!("switch:{}", m.id),
+                &format!("{mark}{}", m.name),
+                true,
+                None::<&str>,
+            )
+            .map_err(|e| e.to_string())?;
+            pet_items.push(item);
+        }
+    }
+    let mut pet_submenu = SubmenuBuilder::new(&app, "切换宠物");
+    for item in &pet_items {
+        pet_submenu = pet_submenu.item(item);
+    }
+    let pet_menu = pet_submenu.build().map_err(|e| e.to_string())?;
+
+    let hud_item = MenuItem::with_id(&app, "hud", "唤出对话", true, None::<&str>).map_err(|e| e.to_string())?;
+    let settings_item = MenuItem::with_id(&app, "settings", "设置…", true, None::<&str>).map_err(|e| e.to_string())?;
+    let sleeping = app
+        .try_state::<SensorState>()
+        .map(|s| s.sleep.load(std::sync::atomic::Ordering::Relaxed))
+        .unwrap_or(false);
+    let sleep_item =
+        CheckMenuItem::with_id(&app, "sleep", "免打扰模式", true, sleeping, None::<&str>)
+            .map_err(|e| e.to_string())?;
+    let hide_item = MenuItem::with_id(&app, "hide_pet", "隐藏桌宠", true, None::<&str>).map_err(|e| e.to_string())?;
+
+    let menu = MenuBuilder::new(&app)
+        .item(&hud_item)
+        .item(&pet_menu)
+        .separator()
+        .item(&settings_item)
+        .item(&sleep_item)
+        .separator()
+        .item(&hide_item)
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    pet.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
 /* ------------------------------------------------------------------ */

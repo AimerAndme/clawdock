@@ -2,7 +2,9 @@
  * Task view: `/t` checklist + `/r` reminders with countdowns.
  * Keys (view focused): ↑/↓ select · Space toggle · D delete · Enter dismiss
  * reminder · S snooze 10m. Rows also expose the same actions on hover.
+ * A 30s tick keeps "剩 xx" countdowns live while the page stays open.
  */
+import { useEffect, useState } from 'preact/hooks';
 import type { Reminder, Todo } from '../../shared/types';
 import { IconCheck, IconClock, IconX } from './icons';
 
@@ -48,6 +50,13 @@ export function TaskView({
   onSnoozeReminder: (id: number) => void;
   onClearDone: () => void;
 }) {
+  // countdown refresh: re-render every 30s so "剩 xx" never goes stale
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
     <div class="task-scroll">
       {/* todos */}

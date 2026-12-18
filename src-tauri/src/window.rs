@@ -10,6 +10,21 @@ pub const PET: &str = "pet";
 pub const HUD: &str = "hud";
 /// Drag-aura padding in logical px.
 pub const DRAG_AURA_PAD: f64 = 24.0;
+/// Base pet stage size (tauri.conf.json), the anchor for size tiers.
+pub const PET_BASE_W: f64 = 260.0;
+pub const PET_BASE_H: f64 = 240.0;
+/// Allowed pet size tier range (0.8x small · 1.0x medium · 1.25x large).
+pub const PET_SCALE_MIN: f64 = 0.5;
+pub const PET_SCALE_MAX: f64 = 1.6;
+
+/// Sanitise a persisted / requested scale factor.
+pub fn clamp_pet_scale(scale: f64) -> f64 {
+    if !scale.is_finite() || scale <= 0.0 {
+        1.0
+    } else {
+        scale.clamp(PET_SCALE_MIN, PET_SCALE_MAX)
+    }
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
 pub struct WorkArea {
@@ -33,6 +48,9 @@ pub struct UiState {
     pub pet_monitor: Option<String>,
     /// Last active pet id (kept out of config.toml for the same reason).
     pub active_pet: Option<String>,
+    /// Pet size tier (1.0 = 260×240 base rig), restored on startup.
+    #[serde(default)]
+    pub pet_scale: Option<f64>,
 }
 
 impl UiState {
@@ -390,4 +408,58 @@ pub fn remember_pet_position(app: &AppHandle) {
         ));
     }
     state.save();
+}
+
+/* ------------------------------------------------------------------ */
+/* Pet size tiers                                                      */
+/* ------------------------------------------------------------------ */
+
+/// Resize the pet stage to `scale × base`, keeping the visual centre
+/// anchored so the pet grows around itself instead of toward bottom-right.
+pub fn resize_pet_centered(pet: &WebviewWindow, scale: f64) {
+    let scale = clamp_pet_scale(scale);
+    let w = PET_BASE_W * scale;
+    let h = PET_BASE_H * scale;
+    let dpi = pet.scale_factor().unwrap_or(1.0);
+    let old = pet.outer_size().ok();
+    let pos = pet.outer_position().ok();
+    let _ = pet.set_size(tauri::LogicalSize::new(w, h));
+    if let (Some(old), Some(pos)) = (old, pos) {
+        let dw = w - old.width as f64 / dpi;
+        let dh = h - old.height as f64 / dpi;
+        let _ = pet.set_position(PhysicalPosition::new(
+            (pos.x as f64 - dw * dpi / 2.0).round() as i32,
+            (pos.y as f64 - dh * dpi / 2.0).round() as i32,
+        ));
+    }
+}
+
+/// Apply the remembered size tier (if any) — call before
+/// [`restore_pet_position`] so the position clamp sees the final size.
+pub fn apply_pet_scale(app: &AppHandle) {
+    let Some(pet) = app.get_webview_window(PET) else { return };
+    let scale = UiState::load()
+        .pet_scale
+        .map(clamp_pet_scale)
+        .unwrap_or(1.0);
+    if (scale - 1.0).abs() > f64::EPSILON {
+        resize_pet_centered(&pet, scale);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_pet_scale;
+
+    #[test]
+    fn scale_is_clamped_to_supported_tiers() {
+        assert!((clamp_pet_scale(0.8) - 0.8).abs() < f64::EPSILON);
+        assert!((clamp_pet_scale(1.0) - 1.0).abs() < f64::EPSILON);
+        assert!((clamp_pet_scale(1.25) - 1.25).abs() < f64::EPSILON);
+        // out-of-range / garbage values fall back inside the tier window
+        assert!((clamp_pet_scale(0.1) - super::PET_SCALE_MIN).abs() < f64::EPSILON);
+        assert!((clamp_pet_scale(9.0) - super::PET_SCALE_MAX).abs() < f64::EPSILON);
+        assert!((clamp_pet_scale(f64::NAN) - 1.0).abs() < f64::EPSILON);
+        assert!((clamp_pet_scale(0.0) - 1.0).abs() < f64::EPSILON);
+    }
 }

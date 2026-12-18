@@ -42,6 +42,8 @@ export function SettingsView({
   config,
   pets,
   providers,
+  petScale,
+  onSetPetScale,
   onSave,
   onOpenConfig,
   onRefreshProviders,
@@ -49,6 +51,9 @@ export function SettingsView({
   config: AppConfigView;
   pets: PetInfo[];
   providers: ProviderStatus[];
+  /** Current pet size tier (0.8 / 1.0 / 1.25). */
+  petScale: number;
+  onSetPetScale: (scale: number) => void;
   onSave: (patch: SettingsUpdate) => Promise<void>;
   onOpenConfig: () => void;
   onRefreshProviders: () => void | Promise<void>;
@@ -164,6 +169,29 @@ export function SettingsView({
                 </button>
               );
             })}
+        </div>
+
+        <div class="set-field">
+          <span class="set-field-label">桌宠尺寸</span>
+          <div class="seg">
+            {(
+              [
+                [0.8, '小'],
+                [1, '中'],
+                [1.25, '大'],
+              ] as const
+            ).map(([scale, label]) => (
+              <button
+                key={label}
+                class={`seg-btn ${petScale === scale ? 'is-active' : ''}`}
+                title={`按 ${scale}x 缩放桌宠窗口`}
+                onClick={() => onSetPetScale(scale)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span class="set-note">立即生效并记忆</span>
         </div>
 
         <div class="set-row-stack">

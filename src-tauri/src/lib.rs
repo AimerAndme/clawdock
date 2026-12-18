@@ -104,6 +104,8 @@ pub fn run() {
             commands::start_pet_drag,
             commands::start_hud_drag,
             commands::set_pet_size,
+            commands::get_pet_scale,
+            commands::show_pet_context_menu,
             commands::run_doctor,
             commands::check_update,
             commands::install_update,
@@ -117,6 +119,8 @@ pub fn run() {
             if let Some(pet) = handle.get_webview_window(window::PET) {
                 window::apply_macos_behaviour(&pet);
                 let _ = pet.set_ignore_cursor_events(true);
+                // size tier first so the position clamp below sees the final size
+                window::apply_pet_scale(&handle);
                 window::restore_pet_position(&handle);
                 // visible:false in config; show without stealing focus
                 window::show_without_activation(&pet);
@@ -234,6 +238,7 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
     let pet_menu = pet_submenu.build()?;
 
     let hud_item = MenuItem::with_id(app, "hud", "唤出 HUD (Alt+Space)", true, None::<&str>)?;
+    let show_pet_item = MenuItem::with_id(app, "show_pet", "显示桌宠", true, None::<&str>)?;
     let settings_item = MenuItem::with_id(app, "settings", "设置…", true, None::<&str>)?;
     let sleep_item = CheckMenuItem::with_id(app, "sleep", "免打扰 Sleep", true, false, None::<&str>)?;
     let update_item = MenuItem::with_id(app, "update", "检查更新", true, None::<&str>)?;
@@ -243,6 +248,7 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         .item(&pet_menu)
         .separator()
         .item(&hud_item)
+        .item(&show_pet_item)
         .item(&settings_item)
         .item(&sleep_item)
         .separator()
@@ -264,6 +270,17 @@ fn build_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             let id = event.id().as_ref();
             match id {
                 "hud" => commands::toggle_hud(app),
+                "show_pet" => {
+                    if let Some(pet) = app.get_webview_window(window::PET) {
+                        window::show_without_activation(&pet);
+                    }
+                }
+                "hide_pet" => {
+                    // session-scoped hide: restart or the tray restores it
+                    if let Some(pet) = app.get_webview_window(window::PET) {
+                        let _ = pet.hide();
+                    }
+                }
                 "settings" => {
                     use tauri::Emitter;
                     commands::show_hud(app.clone());
