@@ -106,7 +106,12 @@ export function SettingsView({
       github_proxy: githubProxy.trim(),
       mcp_enabled: mcpEnabled,
       mcp_port: portNum,
-      providers: providerRows.map((p) => ({ id: p.id, enabled: p.enabled, bin: p.bin })),
+      providers: providerRows.map((p) => ({
+        id: p.id,
+        enabled: p.enabled,
+        bin: p.bin,
+        model: p.model.trim(),
+      })),
     });
   };
 
@@ -252,7 +257,7 @@ export function SettingsView({
                   {ok ? <IconCheck size={12} /> : <IconX size={12} />}
                 </span>
                 <input
-                  class="text-input"
+                  class="text-input cli-bin-input"
                   value={p.bin}
                   placeholder="命令或绝对路径"
                   aria-label={`${p.id} 可执行文件`}
@@ -263,6 +268,25 @@ export function SettingsView({
                     );
                   }}
                 />
+                <input
+                  class="text-input cli-model-input"
+                  list={`model-presets-${p.id}`}
+                  value={p.model}
+                  placeholder="默认模型"
+                  aria-label={`${p.id} 模型`}
+                  title="留空跟随 CLI 自身配置的默认模型"
+                  onInput={(e) => {
+                    const val = (e.target as HTMLInputElement).value;
+                    setProviderRows((rows) =>
+                      rows.map((r, i) => (i === idx ? { ...r, model: val } : r)),
+                    );
+                  }}
+                />
+                <datalist id={`model-presets-${p.id}`}>
+                  {p.models.map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
               </div>
             );
           })}

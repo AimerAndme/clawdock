@@ -95,7 +95,7 @@ pub struct Providers {
 }
 
 fn default_cc_provider() -> ProviderCfg {
-    ProviderCfg::new(
+    let mut p = ProviderCfg::new(
         "claude",
         "claude-stream-json",
         &[
@@ -111,23 +111,61 @@ fn default_cc_provider() -> ProviderCfg {
             "--permission-mode",
             "plan",
         ],
-    )
+    );
+    p.models = preset_models("cc");
+    p
 }
 
 fn default_codex_provider() -> ProviderCfg {
-    ProviderCfg::new(
+    let mut p = ProviderCfg::new(
         "codex",
         "codex-jsonl",
         &["exec", "--sandbox", "read-only", "--json"],
-    )
+    );
+    p.models = preset_models("codex");
+    p
 }
 
 fn default_antigravity_provider() -> ProviderCfg {
-    ProviderCfg::new("agy", "acp-stdio", &["acp"])
+    let mut p = ProviderCfg::new("agy", "acp-stdio", &["acp"]);
+    p.models = preset_models("antigravity");
+    p
 }
 
 fn default_workbuddy_provider() -> ProviderCfg {
-    ProviderCfg::new("workbuddy", "acp-stdio", &["acp"])
+    let mut p = ProviderCfg::new("workbuddy", "acp-stdio", &["acp"]);
+    p.models = preset_models("workbuddy");
+    p
+}
+
+/// Curated model presets per provider id — quick picks for the HUD switcher.
+/// Users can still type any model id; the list is only a convenience.
+pub fn preset_models(id: &str) -> Vec<String> {
+    let list: &[&str] = match id {
+        "cc" => &[
+            "sonnet",
+            "opus",
+            "haiku",
+            "claude-sonnet-4-6",
+            "claude-opus-4-6",
+        ],
+        "codex" => &["gpt-5.4", "gpt-5.3-codex", "o3", "o4-mini"],
+        "antigravity" => &["gemini-2.5-pro", "gemini-2.5-flash", "claude-sonnet-4-6"],
+        "workbuddy" => &["glm-5.4", "minimax-m4", "deepseek-v4.1-flash"],
+        _ => &[],
+    };
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+/// The preset list exposed to the UI: a hand-written (possibly empty) TOML
+/// `models` array wins; otherwise fall back to the curated defaults so
+/// configs written before the field existed still offer quick picks.
+pub fn effective_models(id: &str, configured: &[String]) -> Vec<String> {
+    if configured.is_empty() {
+        preset_models(id)
+    } else {
+        configured.to_vec()
+    }
 }
 
 impl Default for Providers {
@@ -151,6 +189,10 @@ pub struct ProviderCfg {
     pub readonly_args: Vec<String>,
     /// Additional args appended to every invocation (e.g. `["--model", "x"]`).
     pub extra_args: Vec<String>,
+    /// Selected model; `""` follows the CLI's own default configuration.
+    pub model: String,
+    /// Optional preset list powering the HUD quick switcher.
+    pub models: Vec<String>,
 }
 
 impl ProviderCfg {
@@ -161,6 +203,8 @@ impl ProviderCfg {
             adapter: adapter.into(),
             readonly_args: readonly_args.iter().map(|s| s.to_string()).collect(),
             extra_args: vec![],
+            model: String::new(),
+            models: vec![],
         }
     }
 }
@@ -177,8 +221,12 @@ pub struct CustomProviderCfg {
     pub enabled: bool,
     pub bin: String,
     pub adapter: String,
-    /// Command-line template: `{{prompt}}`, `{{files}}`, `{{cwd}}` placeholders.
+    /// Command-line template: `{{prompt}}`, `{{files}}`, `{{cwd}}`, `{{model}}` placeholders.
     pub args_template: Vec<String>,
+    /// Selected model injected into `{{model}}`; `""` leaves it empty.
+    pub model: String,
+    /// Optional preset list powering the HUD quick switcher.
+    pub models: Vec<String>,
 }
 
 impl Default for CustomProviderCfg {
@@ -188,6 +236,8 @@ impl Default for CustomProviderCfg {
             bin: String::new(),
             adapter: "custom".into(),
             args_template: vec![],
+            model: String::new(),
+            models: vec![],
         }
     }
 }
@@ -290,6 +340,25 @@ impl Config {
     pub fn custom_provider(&self) -> &CustomProviderCfg {
         &self.agents.providers.custom
     }
+
+    /// Fill empty per-provider `models` lists with the curated presets so a
+    /// config written before this field existed still shows quick picks.
+    /// Hand-written lists are never touched.
+    pub fn fill_preset_models(&mut self) {
+        let p = &mut self.agents.providers;
+        if p.cc.models.is_empty() {
+            p.cc.models = preset_models("cc");
+        }
+        if p.codex.models.is_empty() {
+            p.codex.models = preset_models("codex");
+        }
+        if p.antigravity.models.is_empty() {
+            p.antigravity.models = preset_models("antigravity");
+        }
+        if p.workbuddy.models.is_empty() {
+            p.workbuddy.models = preset_models("workbuddy");
+        }
+    }
 }
 
 /// `$HOME/.pet-agent`, plus the standard sub-paths.
@@ -344,7 +413,10 @@ pub fn load_or_init() -> Config {
     let path = &dirs.config;
     match std::fs::read_to_string(path) {
         Ok(raw) => match toml::from_str::<Config>(&raw) {
-            Ok(cfg) => cfg,
+            Ok(mut cfg) => {
+                cfg.fill_preset_models();
+                cfg
+            }
             Err(err) => {
                 tracing::warn!("config.toml parse error ({err}); falling back to defaults");
                 Config::default()
@@ -457,12 +529,17 @@ pub fn save_settings_to_file(path: &std::path::Path, cfg: &Config) -> Result<(),
         ("agents", "default", toml_string(&cfg.agents.default)),
         ("agents.providers.cc", "enabled", cfg.agents.providers.cc.enabled.to_string()),
         ("agents.providers.cc", "bin", toml_string(&cfg.agents.providers.cc.bin)),
+        ("agents.providers.cc", "model", toml_string(&cfg.agents.providers.cc.model)),
         ("agents.providers.codex", "enabled", cfg.agents.providers.codex.enabled.to_string()),
         ("agents.providers.codex", "bin", toml_string(&cfg.agents.providers.codex.bin)),
+        ("agents.providers.codex", "model", toml_string(&cfg.agents.providers.codex.model)),
         ("agents.providers.antigravity", "enabled", cfg.agents.providers.antigravity.enabled.to_string()),
         ("agents.providers.antigravity", "bin", toml_string(&cfg.agents.providers.antigravity.bin)),
+        ("agents.providers.antigravity", "model", toml_string(&cfg.agents.providers.antigravity.model)),
         ("agents.providers.workbuddy", "enabled", cfg.agents.providers.workbuddy.enabled.to_string()),
         ("agents.providers.workbuddy", "bin", toml_string(&cfg.agents.providers.workbuddy.bin)),
+        ("agents.providers.workbuddy", "model", toml_string(&cfg.agents.providers.workbuddy.model)),
+        ("agents.providers.custom", "model", toml_string(&cfg.agents.providers.custom.model)),
         ("updater", "github_proxy", toml_string(&cfg.updater.github_proxy)),
         ("mcp", "enabled", cfg.mcp.enabled.to_string()),
         ("mcp", "port", cfg.mcp.port.to_string()),
@@ -570,6 +647,65 @@ prompt = "review the diff"
         let again: Config = toml::from_str(&raw).unwrap();
         assert_eq!(again.general.active_pet, cfg.general.active_pet);
         assert_eq!(again.mcp.port, cfg.mcp.port);
+    }
+
+    #[test]
+    fn model_fields_default_and_backfill_presets() {
+        // A config written before `model`/`models` existed: both default to
+        // empty, and the curated presets are filled in on demand.
+        let raw = r#"
+[agents.providers.cc]
+enabled = true
+bin = "claude"
+adapter = "claude-stream-json"
+
+[agents.providers.codex]
+enabled = true
+bin = "codex"
+adapter = "codex-jsonl"
+model = "gpt-5.4"
+"#;
+        let mut cfg: Config = toml::from_str(raw).expect("old config must parse");
+        assert_eq!(cfg.agents.providers.cc.model, "");
+        assert!(cfg.agents.providers.cc.models.is_empty());
+        assert_eq!(cfg.agents.providers.codex.model, "gpt-5.4");
+
+        cfg.fill_preset_models();
+        assert!(cfg.agents.providers.cc.models.contains(&"sonnet".to_string()));
+        assert!(cfg.agents.providers.codex.models.contains(&"o3".to_string()));
+
+        // A hand-written models list always wins over the presets.
+        cfg.agents.providers.cc.models = vec!["my-model".into()];
+        cfg.fill_preset_models();
+        assert_eq!(cfg.agents.providers.cc.models, vec!["my-model".to_string()]);
+    }
+
+    #[test]
+    fn save_settings_writes_provider_model_and_keeps_comments() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        std::fs::write(
+            &path,
+            r#"# user header comment
+[agents.providers.codex]
+# my note
+enabled = true
+bin = "codex"
+adapter = "codex-jsonl"
+"#,
+        )
+        .unwrap();
+        let mut cfg = default_config();
+        cfg.agents.providers.codex.model = "gpt-5.4".into();
+        save_settings_to_file(&path, &cfg).unwrap();
+
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(raw.contains("# user header comment"));
+        assert!(raw.contains("# my note"));
+        assert!(raw.contains(r#"model = "gpt-5.4""#));
+        let back: Config = toml::from_str(&raw).unwrap();
+        assert_eq!(back.agents.providers.codex.model, "gpt-5.4");
+        assert_eq!(back.agents.providers.codex.bin, "codex");
     }
 
     #[test]

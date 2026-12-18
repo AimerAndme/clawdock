@@ -11,12 +11,14 @@ pub fn build_args(template: &[String], req: &PromptRequest) -> Vec<String> {
         .map(|a| a.path.clone())
         .collect::<Vec<_>>()
         .join(" ");
+    let model = req.model.as_deref().unwrap_or("");
     template
         .iter()
         .map(|arg| {
             arg.replace("{{prompt}}", &req.prompt)
                 .replace("{{files}}", &files)
                 .replace("{{cwd}}", &req.cwd)
+                .replace("{{model}}", model)
         })
         .collect()
 }
@@ -55,6 +57,7 @@ mod tests {
             external_sid: None,
             session_id: None,
             unlocked: vec![],
+            model: None,
         }
     }
 
@@ -78,6 +81,17 @@ mod tests {
         ];
         let args = build_args(&["{{files}}".into()], &r);
         assert_eq!(args[0], "/a/x.ts /b/y.py");
+    }
+
+    #[test]
+    fn template_model_placeholder() {
+        let mut r = req("go");
+        r.model = Some("glm-5.4".into());
+        let args = build_args(&["-m".into(), "{{model}}".into()], &r);
+        assert_eq!(args[1], "glm-5.4");
+        // unset model expands to an empty string, matching {{files}} semantics
+        let args = build_args(&["{{model}}".into()], &req("go"));
+        assert_eq!(args[0], "");
     }
 
     #[test]

@@ -48,6 +48,10 @@ pub struct PromptRequest {
     /// Sensitive paths the user explicitly unlocked in the HUD.
     #[serde(default)]
     pub unlocked: Vec<String>,
+    /// Model override for this run; `None`/empty falls back to the
+    /// provider's configured `model` (config.toml), then the CLI default.
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 /// Terminal outcome reported by an adapter's parser.

@@ -257,6 +257,27 @@ export function App() {
     if (sessionRef.current.id) void api.abortSession(sessionRef.current.id);
   }, []);
 
+  /* ---------------- model switching ---------------- */
+  const setModel = useCallback(
+    (model: string) => {
+      void (async () => {
+        try {
+          const cfg = await api.setProviderModel(providerId, model);
+          setConfig(cfg);
+          setProviders(await api.getProviderStatuses());
+          pushSystem(
+            model
+              ? `${providerId} 模型已切换为 ${model}（下一问生效）`
+              : `${providerId} 已恢复默认模型（跟随 CLI 配置）`,
+          );
+        } catch (err) {
+          pushSystem(`切换模型失败：${String(err)}`);
+        }
+      })();
+    },
+    [providerId, pushSystem],
+  );
+
   const newSession = useCallback(() => {
     sessionRef.current = { id: null, externalSid: null };
     pushSystem('已开启新会话，下一次提问不再复用上下文');
@@ -316,6 +337,7 @@ export function App() {
             [
               '/t <内容>      添加待办（/t 直接回车打开清单）',
               '/r <时间> <内容>  提醒：25m、2h、17:30 或 daily 09:00',
+              '/model [名称]  查看/切换当前 Agent 模型（default 恢复默认）',
               '/settings      打开设置面板（/config 同效）',
               '/doctor        环境自检（PATH / CLI / SQLite / 更新源）',
               '/update        检查并安装更新',
@@ -352,6 +374,22 @@ export function App() {
             ),
           );
         },
+        onModel: (name) => {
+          const st = providers.find((p) => p.id === providerId);
+          const cur = st?.model ?? '';
+          if (!name) {
+            const lines = [
+              `Agent ${providerId} 当前模型：${cur || '默认（跟随 CLI 配置）'}`,
+              ...(st?.models ?? []).map((m) => `${m === cur ? '●' : '○'} ${m}`),
+              '用法：/model <名称> 立即切换 · /model default 恢复默认',
+            ];
+            pushSystem(lines.join('\n'));
+          } else if (name === 'default') {
+            setModel('');
+          } else {
+            setModel(name);
+          }
+        },
         onNewSession: newSession,
         onClearFeed: () => {
           setFeed(null);
@@ -361,7 +399,7 @@ export function App() {
       });
       if (!handled) pushSystem(`未知指令，/help 查看全部`);
     },
-    [send, feed, newSession, pushSystem, refreshTasks, runUpdate],
+    [send, feed, newSession, providers, providerId, setModel, pushSystem, refreshTasks, runUpdate],
   );
 
   /* ---------------- keyboard contract ---------------- */
@@ -595,6 +633,9 @@ export function App() {
         providerId={providerId}
         providers={providers}
         onSwitchProvider={setProviderId}
+        model={providers.find((p) => p.id === providerId)?.model ?? ''}
+        models={providers.find((p) => p.id === providerId)?.models ?? []}
+        onSetModel={setModel}
         streaming={streaming}
         onStop={stop}
         cwd={feed?.cwd ?? null}

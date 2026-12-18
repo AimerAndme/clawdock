@@ -152,6 +152,10 @@ export interface ProviderStatus {
   path: string | null;
   available: boolean;
   readonly_args: string[];
+  /** Selected model; `''` follows the CLI's own default. */
+  model: string;
+  /** Preset model list for the quick switcher. */
+  models: string[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -264,6 +268,8 @@ export interface ProviderConfigItem {
   enabled: boolean;
   bin: string;
   adapter: string;
+  model: string;
+  models: string[];
 }
 
 /** Flat mirror of the Rust `AppConfigView` command return. */
@@ -287,6 +293,7 @@ export interface ProviderPatch {
   id: string;
   enabled: boolean;
   bin: string;
+  model: string;
 }
 
 export interface SettingsUpdate {

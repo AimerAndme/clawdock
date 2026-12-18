@@ -15,6 +15,7 @@ export interface SlashHandlers {
   onHelp: () => void;
   onPet: (petId: string | null) => void;
   onMcp: () => void;
+  onModel: (name: string | null) => void;
   onNewSession: () => void;
   onClearFeed: () => void;
 }
@@ -66,6 +67,9 @@ export function parseSlash(raw: string, h: SlashHandlers): boolean {
       return true;
     case '/mcp':
       h.onMcp();
+      return true;
+    case '/model':
+      h.onModel(body || null);
       return true;
     case '/new':
       h.onNewSession();

@@ -40,6 +40,8 @@ export interface PromptPayload {
 export const api = {
   getAppConfig: () => invoke<AppConfigView>('get_app_config'),
   updateSettings: (patch: SettingsUpdate) => invoke<AppConfigView>('update_settings', { patch }),
+  setProviderModel: (providerId: string, model: string) =>
+    invoke<AppConfigView>('set_provider_model', { providerId, model }),
   openConfigFile: () => invoke<void>('open_config_file'),
   setSleep: (sleep: boolean) => invoke<void>('set_sleep', { sleep }),
   getPets: () => invoke<PetInfo[]>('get_pets'),

@@ -30,6 +30,16 @@ fn next_id(counter: &mut u64) -> u64 {
     *counter
 }
 
+/// `session/set_model` request (ACP extension) — switches the session's model
+/// server-side. Best-effort: servers that do not implement it answer with an
+/// error we log and ignore.
+pub fn set_model_request(id: u64, session_id: &str, model: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0", "id": id, "method": "session/set_model",
+        "params": { "sessionId": session_id, "modelId": model }
+    })
+}
+
 fn send(stdin: &mut ChildStdin, v: &Value) -> Result<(), String> {
     let line = serde_json::to_string(v).map_err(|e| e.to_string())?;
     stdin
@@ -165,6 +175,22 @@ pub fn run_prompt(
         .map(|s| s.to_string())
         .ok_or_else(|| "ACP session response missing sessionId".to_string())?;
     emit(Parsed::ExternalSid(acp_session_id.clone()));
+
+    // -- optional model switch (best-effort) ---------------------------------
+    if let Some(model) = req
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+    {
+        let mid = next_id(&mut idc);
+        send(stdin, &set_model_request(mid, &acp_session_id, model))?;
+        let model_result = wait_response(&mut reader, stdin, &mut line, mid, &abort, &mut emit)?;
+        if let Some(err) = model_result.error {
+            // Not every ACP server implements session/set_model — never block.
+            tracing::warn!("ACP session/set_model ignored for `{model}`: {err}");
+        }
+    }
 
     // -- prompt -------------------------------------------------------------
     let prompt_id = next_id(&mut idc);
@@ -323,6 +349,26 @@ mod tests {
     }
 
     #[test]
+    fn set_model_request_has_standard_shape() {
+        let v = set_model_request(6, "sess-1", "gemini-2.5-pro");
+        assert_eq!(v["jsonrpc"], "2.0");
+        assert_eq!(v["id"], 6);
+        assert_eq!(v["method"], "session/set_model");
+        assert_eq!(v["params"]["sessionId"], "sess-1");
+        assert_eq!(v["params"]["modelId"], "gemini-2.5-pro");
+        // an error reply still classifies as a plain response (warn & go on)
+        match classify_line(
+            r#"{"jsonrpc":"2.0","id":6,"error":{"code":-32601,"message":"method not found"}}"#,
+        ) {
+            Incoming::Response { id, error, .. } => {
+                assert_eq!(id, 6);
+                assert!(error.is_some());
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
     fn prompt_text_appends_manifest() {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("app.ts");
@@ -335,6 +381,7 @@ mod tests {
             external_sid: None,
             session_id: None,
             unlocked: vec![],
+            model: None,
         };
         let t = prompt_text(&req);
         assert!(t.starts_with("解释这个文件"));

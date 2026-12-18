@@ -74,6 +74,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_app_config,
             commands::update_settings,
+            commands::set_provider_model,
             commands::open_config_file,
             commands::get_pets,
             commands::get_active_pet,

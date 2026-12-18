@@ -6,8 +6,13 @@
 use super::types::{chunk_text, AgentStreamEvent, Outcome, Parsed};
 use serde_json::Value;
 
-pub fn readonly_args(resume_sid: Option<&str>, cwd_is_git: bool) -> Vec<String> {
+pub fn readonly_args(resume_sid: Option<&str>, cwd_is_git: bool, model: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = vec!["exec".into()];
+    // `-m` is an `exec`-level option and must precede the `resume` subcommand.
+    if let Some(m) = model.map(str::trim).filter(|m| !m.is_empty()) {
+        args.push("-m".into());
+        args.push(m.to_string());
+    }
     if let Some(sid) = resume_sid {
         args.push("resume".into());
         args.push(sid.into());
@@ -147,14 +152,25 @@ mod tests {
 
     #[test]
     fn args_are_read_only() {
-        let args = readonly_args(None, true);
+        let args = readonly_args(None, true, None);
         assert!(args.contains(&"read-only".to_string()));
         assert!(args.contains(&"--json".to_string()));
         assert_eq!(args[0], "exec");
-        let resumed = readonly_args(Some("t-1"), false);
+        let resumed = readonly_args(Some("t-1"), false, None);
         assert_eq!(resumed[0], "exec");
         assert_eq!(resumed[1], "resume");
         assert!(resumed.contains(&"--skip-git-repo-check".to_string()));
+    }
+
+    #[test]
+    fn model_flag_precedes_resume_subcommand() {
+        let args = readonly_args(Some("t-9"), true, Some("gpt-5.4"));
+        let m_idx = args.iter().position(|a| a == "-m").expect("-m present");
+        assert_eq!(args[m_idx + 1], "gpt-5.4");
+        assert!(m_idx < args.iter().position(|a| a == "resume").unwrap());
+        // empty model strings are dropped, not passed through
+        let no_model = readonly_args(None, true, Some("  "));
+        assert!(!no_model.contains(&"-m".to_string()));
     }
 
     #[test]

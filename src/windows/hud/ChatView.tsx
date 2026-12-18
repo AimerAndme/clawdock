@@ -3,12 +3,14 @@
  * quick actions, stop button. Session context (`--resume`) is tracked so the
  * same CLI conversation continues across turns.
  */
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AttachmentInfo, ChatMessage, ProviderStatus } from '../../shared/types';
 import { Markdown } from './Markdown';
 import {
   IconActivity,
   IconAlert,
   IconArrowUp,
+  IconCheck,
   IconChevronDown,
   IconLock,
   IconRotate,
@@ -129,10 +131,104 @@ export function ChatView({
   );
 }
 
+/** Compact model quick-switcher for the status bar: presets, CLI default and
+ * a one-line custom input, persisted through `set_provider_model`. */
+function ModelSwitch({
+  providerId,
+  model,
+  models,
+  onSetModel,
+}: {
+  providerId: string;
+  model: string;
+  models: string[];
+  onSetModel: (model: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [custom, setCustom] = useState('');
+  const rootRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  const choose = (m: string) => {
+    setOpen(false);
+    setCustom('');
+    onSetModel(m);
+  };
+
+  const options: Array<{ value: string; label: string }> = [
+    { value: '', label: '默认（跟随 CLI）' },
+    ...models.map((m) => ({ value: m, label: m })),
+  ];
+
+  return (
+    <span class="model-switch" ref={rootRef}>
+      <button
+        class={`model-chip ${model ? 'is-set' : ''}`}
+        title={`当前模型：${model || '默认（跟随 CLI 配置）'}，点击切换`}
+        aria-label={`切换 ${providerId} 模型，当前 ${model || '默认'}`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span class="model-name">{model || '默认模型'}</span>
+        <IconChevronDown size={12} />
+      </button>
+      {open && (
+        <span class="model-pop" role="menu" aria-label="模型选择">
+          {options.map((o) => {
+            const active = o.value === model;
+            return (
+              <button
+                key={o.value || '__default__'}
+                class={`model-item ${active ? 'is-active' : ''}`}
+                role="menuitemradio"
+                aria-checked={active}
+                title={o.value ? `切换到 ${o.value}` : '恢复 CLI 自身配置的默认模型'}
+                onClick={() => choose(o.value)}
+              >
+                <span class="model-item-check">{active && <IconCheck size={11} />}</span>
+                <span class="model-item-label">{o.label}</span>
+              </button>
+            );
+          })}
+          <span class="model-custom">
+            <input
+              class="model-custom-input"
+              value={custom}
+              placeholder="自定义模型 ID，回车应用"
+              aria-label="自定义模型名称"
+              onInput={(e) => setCustom((e.target as HTMLInputElement).value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  const v = custom.trim();
+                  if (v) choose(v);
+                } else if (e.key === 'Escape') {
+                  setOpen(false);
+                }
+              }}
+            />
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function StatusBar(props: {
   providerId: string;
   providers: ProviderStatus[];
   onSwitchProvider: (id: string) => void;
+  model: string;
+  models: string[];
+  onSetModel: (model: string) => void;
   streaming: boolean;
   onStop: () => void;
   cwd: string | null;
@@ -160,6 +256,12 @@ export function StatusBar(props: {
         <span class="agent-id">{props.providerId}</span>
         <IconChevronDown size={12} />
       </button>
+      <ModelSwitch
+        providerId={props.providerId}
+        model={props.model}
+        models={props.models}
+        onSetModel={props.onSetModel}
+      />
       <span class="pill" title="MVP 锁定只读策略，不会写入任何文件">
         <IconLock size={11} />
         只读

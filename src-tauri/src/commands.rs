@@ -44,6 +44,8 @@ pub struct ProviderConfigItem {
     pub enabled: bool,
     pub bin: String,
     pub adapter: String,
+    pub model: String,
+    pub models: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -70,6 +72,8 @@ pub struct ProviderPatch {
     pub id: String,
     pub enabled: bool,
     pub bin: String,
+    #[serde(default)]
+    pub model: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -134,29 +138,34 @@ pub struct McpStatus {
 /* ------------------------------------------------------------------ */
 
 pub fn provider_spec(cfg: &Config, id: &str) -> Result<ProviderSpec, String> {
-    let (bin, adapter, readonly_args, extra_args, args_template, enabled) = if id == "custom" {
-        let c = cfg.custom_provider();
-        (
-            c.bin.clone(),
-            c.adapter.clone(),
-            vec![],
-            vec![],
-            c.args_template.clone(),
-            c.enabled,
-        )
-    } else {
-        let p = cfg
-            .provider(id)
-            .ok_or_else(|| format!("未知 Agent: {id}"))?;
-        (
-            p.bin.clone(),
-            p.adapter.clone(),
-            p.readonly_args.clone(),
-            p.extra_args.clone(),
-            vec![],
-            p.enabled,
-        )
-    };
+    let (bin, adapter, readonly_args, extra_args, args_template, enabled, model, models) =
+        if id == "custom" {
+            let c = cfg.custom_provider();
+            (
+                c.bin.clone(),
+                c.adapter.clone(),
+                vec![],
+                vec![],
+                c.args_template.clone(),
+                c.enabled,
+                c.model.clone(),
+                c.models.clone(),
+            )
+        } else {
+            let p = cfg
+                .provider(id)
+                .ok_or_else(|| format!("未知 Agent: {id}"))?;
+            (
+                p.bin.clone(),
+                p.adapter.clone(),
+                p.readonly_args.clone(),
+                p.extra_args.clone(),
+                vec![],
+                p.enabled,
+                p.model.clone(),
+                crate::config::effective_models(id, &p.models),
+            )
+        };
     if !enabled {
         return Err(format!("Agent `{id}` 已在 config.toml 中禁用"));
     }
@@ -165,6 +174,10 @@ pub fn provider_spec(cfg: &Config, id: &str) -> Result<ProviderSpec, String> {
     }
     let bin_path = crate::pathenv::resolve_bin(&bin, &cfg.path_extra)
         .ok_or_else(|| format!("未找到 `{bin}` — 请运行 /doctor 检查 PATH"))?;
+    let model = {
+        let t = model.trim().to_string();
+        if t.is_empty() { None } else { Some(t) }
+    };
     Ok(ProviderSpec {
         id: id.to_string(),
         adapter: crate::agents::types::Adapter::parse(&adapter),
@@ -174,6 +187,8 @@ pub fn provider_spec(cfg: &Config, id: &str) -> Result<ProviderSpec, String> {
         extra_args,
         args_template,
         path_extra: cfg.path_extra.clone(),
+        model,
+        models,
     })
 }
 
@@ -195,6 +210,8 @@ fn build_config_view(app: &AppHandle, cfg: &Config) -> AppConfigView {
                 enabled: p.enabled,
                 bin: p.bin.clone(),
                 adapter: p.adapter.clone(),
+                model: p.model.clone(),
+                models: crate::config::effective_models(id, &p.models),
             })
         })
         .collect();
@@ -300,6 +317,7 @@ pub fn update_settings(
             if let Some(target) = slot {
                 target.enabled = p.enabled;
                 target.bin = p.bin.trim().to_string();
+                target.model = p.model.trim().to_string();
             }
         }
     }
@@ -317,6 +335,32 @@ pub fn update_settings(
         }
     }
 
+    Ok(build_config_view(&app, &snapshot))
+}
+
+/// Switch one provider's model from the HUD status bar / `/model` command and
+/// persist it to config.toml (comment-preserving patch). Empty = CLI default.
+#[tauri::command]
+pub fn set_provider_model(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    provider_id: String,
+    model: String,
+) -> Result<AppConfigView, String> {
+    let trimmed = model.trim().to_string();
+    {
+        let mut cfg = state.config.lock().unwrap();
+        match provider_id.as_str() {
+            "cc" => cfg.agents.providers.cc.model = trimmed,
+            "codex" => cfg.agents.providers.codex.model = trimmed,
+            "antigravity" => cfg.agents.providers.antigravity.model = trimmed,
+            "workbuddy" => cfg.agents.providers.workbuddy.model = trimmed,
+            "custom" => cfg.agents.providers.custom.model = trimmed,
+            other => return Err(format!("未知 Agent: {other}")),
+        }
+        crate::config::save_settings_to_file(&crate::config::dirs().config, &cfg)?;
+    }
+    let snapshot = state.config_snapshot();
     Ok(build_config_view(&app, &snapshot))
 }
 
@@ -452,6 +496,11 @@ pub fn get_provider_statuses(state: State<'_, Arc<AppState>>) -> Vec<crate::agen
                     available: false,
                     readonly_args: pc.map(|p| p.readonly_args.clone()).unwrap_or_default(),
                     version: Some(err),
+                    model: pc.map(|p| p.model.clone()).unwrap_or_default(),
+                    models: crate::config::effective_models(
+                        id,
+                        &pc.map(|p| p.models.clone()).unwrap_or_default(),
+                    ),
                 })
             }
         }
@@ -525,6 +574,7 @@ fn send_prompt_sync(
         external_sid: req.external_sid.clone(),
         session_id: Some(sid.clone()),
         unlocked: vec![],
+        model: req.model.clone(),
     };
 
     let output = crate::agents::run_prompt(app, &state.registry, &spec, run_req, on_event, sid.clone())?;

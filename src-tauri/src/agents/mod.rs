@@ -39,6 +39,10 @@ pub struct ProviderSpec {
     pub extra_args: Vec<String>,
     pub args_template: Vec<String>,
     pub path_extra: Vec<String>,
+    /// Provider-level model from config.toml (`None` = follow CLI default).
+    pub model: Option<String>,
+    /// Preset model list for the HUD quick switcher.
+    pub models: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -52,6 +56,8 @@ pub struct ProviderStatus {
     pub available: bool,
     pub readonly_args: Vec<String>,
     pub version: Option<String>,
+    pub model: String,
+    pub models: Vec<String>,
 }
 
 /// Probe `<bin> --version` with a hard timeout; availability comes from PATH
@@ -89,7 +95,20 @@ pub fn provider_status(spec: &ProviderSpec, enabled: bool) -> ProviderStatus {
         available: path.is_some(),
         readonly_args: spec.readonly_args.clone(),
         version,
+        model: spec.model.clone().unwrap_or_default(),
+        models: spec.models.clone(),
     }
+}
+
+/// Resolve the run's model: the per-request override wins, then the
+/// provider's configured `model`. `None` = follow the CLI's own default.
+pub fn effective_model(spec: &ProviderSpec, req: &PromptRequest) -> Option<String> {
+    let pick = |m: Option<&String>| {
+        m.map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    pick(req.model.as_ref()).or_else(|| pick(spec.model.as_ref()))
 }
 
 /* ------------------------------------------------------------------ */
@@ -184,6 +203,7 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
     cmd.current_dir(&req.cwd);
     proc::apply_headless_env(&mut cmd, path_string);
 
+    let model = effective_model(spec, req);
     let resume = req.external_sid.as_deref();
     match spec.adapter {
         Adapter::ClaudeStreamJson => {
@@ -196,21 +216,25 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
                 }
             }
             cmd.args(&spec.extra_args);
+            if let Some(m) = &model {
+                cmd.arg("--model").arg(m);
+            }
             cmd.arg(&req.prompt);
         }
         Adapter::CodexJsonl => {
             let cwd_is_git = std::path::Path::new(&req.cwd).join(".git").exists();
             if spec.readonly_args.is_empty() {
                 // `codex exec -C <cwd> ... [resume <sid>] <prompt>`
-                let args = codex::readonly_args(resume, cwd_is_git);
+                let args = codex::readonly_args(resume, cwd_is_git, model.as_deref());
                 if let Some((first, rest)) = args.split_first() {
                     cmd.arg(first);
                     cmd.arg("-C").arg(&req.cwd);
                     cmd.args(rest);
                 }
             } else {
-                // Place `-C <cwd>` and `--skip-git-repo-check` on `exec` BEFORE
-                // the `resume <sid>` subcommand so clap accepts multi-turn runs.
+                // Place `-C <cwd>`, `--skip-git-repo-check` and `-m <model>` on
+                // `exec` BEFORE the `resume <sid>` subcommand so clap accepts
+                // multi-turn runs.
                 let mut iter = spec.readonly_args.iter();
                 if let Some(first) = iter.next() {
                     cmd.arg(first);
@@ -222,6 +246,9 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
                 if !cwd_is_git {
                     cmd.arg("--skip-git-repo-check");
                 }
+                if let Some(m) = &model {
+                    cmd.arg("-m").arg(m);
+                }
                 if let Some(sid) = resume {
                     cmd.arg("resume").arg(sid);
                 }
@@ -231,6 +258,13 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
         }
         Adapter::AcpStdio => {
             // ACP subcommand + extra flags; read-only is enforced gateway-side.
+            // `agy` also honours a top-level `--model` before the subcommand;
+            // every ACP agent gets the runtime `session/set_model` call too.
+            if spec.id == "antigravity" {
+                if let Some(m) = &model {
+                    cmd.arg("--model").arg(m);
+                }
+            }
             if spec.readonly_args.is_empty() {
                 cmd.arg("acp");
             } else {
@@ -241,10 +275,15 @@ pub fn build_command(spec: &ProviderSpec, req: &PromptRequest, path_string: &str
         Adapter::CliStream => {
             cmd.args(&spec.readonly_args);
             cmd.args(&spec.extra_args);
+            if let Some(m) = &model {
+                cmd.arg("--model").arg(m);
+            }
             cmd.arg(&req.prompt);
         }
         Adapter::Custom => {
-            let args = custom::build_args(&spec.args_template, req);
+            let mut r = req.clone();
+            r.model = model;
+            let args = custom::build_args(&spec.args_template, &r);
             cmd.args(args);
         }
     }
@@ -291,6 +330,11 @@ pub fn run_prompt(
     local_sid: String,
 ) -> Result<RunOutput, String> {
     let path_string = crate::pathenv::child_path_string(&spec.path_extra);
+    // Fold the effective model into the request so every adapter — including
+    // the ACP driver, which owns stdin separately from argv — sees one
+    // resolved value (request override → provider config → CLI default).
+    let mut req = req;
+    req.model = effective_model(spec, &req);
     let mut cmd = build_command(spec, &req, &path_string);
     let needs_stdin = spec.adapter == Adapter::AcpStdio;
     let mut hosted = proc::spawn_tracked_with_stdin(&mut cmd, needs_stdin).map_err(|e| {
@@ -663,6 +707,8 @@ mod tests {
             extra_args: vec![],
             args_template: vec![],
             path_extra: vec![],
+            model: None,
+            models: vec![],
         }
     }
 
@@ -675,7 +721,12 @@ mod tests {
             external_sid: None,
             session_id: None,
             unlocked: vec![],
+            model: None,
         }
+    }
+
+    fn args_of(cmd: &Command) -> Vec<String> {
+        cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect()
     }
 
     #[test]
@@ -716,5 +767,108 @@ mod tests {
         let cmd = build_command(&s, &req(Adapter::Custom), "/usr/bin:/bin");
         let dbg = format!("{cmd:?}");
         assert!(dbg.contains("hi"));
+    }
+
+    /* ---------------- model passthrough ---------------- */
+
+    #[test]
+    fn claude_spec_model_becomes_flag() {
+        let mut s = spec(Adapter::ClaudeStreamJson);
+        s.model = Some("opus".into());
+        let cmd = build_command(&s, &req(Adapter::ClaudeStreamJson), "/usr/bin:/bin");
+        let args = args_of(&cmd);
+        let m = args.iter().position(|a| a == "--model").expect("--model present");
+        assert_eq!(args[m + 1], "opus");
+        assert_eq!(args.last().map(String::as_str), Some("hi"));
+    }
+
+    #[test]
+    fn request_model_overrides_spec_and_blank_is_dropped() {
+        let mut s = spec(Adapter::ClaudeStreamJson);
+        s.model = Some("opus".into());
+        let mut r = req(Adapter::ClaudeStreamJson);
+        r.model = Some(" haiku ".into());
+        let cmd = build_command(&s, &r, "/usr/bin:/bin");
+        let args = args_of(&cmd);
+        let m = args.iter().position(|a| a == "--model").unwrap();
+        assert_eq!(args[m + 1], "haiku");
+
+        // no model anywhere → no flag at all
+        let cmd = build_command(&spec(Adapter::ClaudeStreamJson), &req(Adapter::ClaudeStreamJson), "/usr/bin:/bin");
+        assert!(!args_of(&cmd).iter().any(|a| a == "--model"));
+    }
+
+    #[test]
+    fn codex_model_precedes_resume_in_default_branch() {
+        let mut r = req(Adapter::CodexJsonl);
+        r.external_sid = Some("thread-xyz".into());
+        r.model = Some("gpt-5.4".into());
+        let cmd = build_command(&spec(Adapter::CodexJsonl), &r, "/usr/bin:/bin");
+        let args = args_of(&cmd);
+        let m = args.iter().position(|a| a == "-m").expect("-m present");
+        let resume = args.iter().position(|a| a == "resume").expect("resume present");
+        assert!(m < resume, "`-m` must sit on the exec level before `resume`: {args:?}");
+        assert_eq!(args[m + 1], "gpt-5.4");
+    }
+
+    #[test]
+    fn codex_model_precedes_resume_in_custom_args_branch() {
+        let mut s = spec(Adapter::CodexJsonl);
+        s.readonly_args = vec!["exec".into(), "--sandbox".into(), "read-only".into(), "--json".into()];
+        s.model = Some("o3".into());
+        let mut r = req(Adapter::CodexJsonl);
+        r.external_sid = Some("t-1".into());
+        let cmd = build_command(&s, &r, "/usr/bin:/bin");
+        let args = args_of(&cmd);
+        let m = args.iter().position(|a| a == "-m").expect("-m present");
+        let resume = args.iter().position(|a| a == "resume").expect("resume present");
+        assert!(m < resume, "`-m` must sit before `resume`: {args:?}");
+        assert_eq!(args[m + 1], "o3");
+    }
+
+    #[test]
+    fn antigravity_model_becomes_top_level_flag() {
+        let mut s = spec(Adapter::AcpStdio);
+        s.id = "antigravity".into();
+        s.model = Some("gemini-2.5-pro".into());
+        let cmd = build_command(&s, &req(Adapter::AcpStdio), "/usr/bin:/bin");
+        let args = args_of(&cmd);
+        let m = args.iter().position(|a| a == "--model").expect("--model present");
+        let acp = args.iter().position(|a| a == "acp").expect("acp subcommand");
+        assert!(m < acp, "--model must precede the `acp` subcommand: {args:?}");
+        assert_eq!(args[m + 1], "gemini-2.5-pro");
+    }
+
+    #[test]
+    fn workbuddy_model_is_not_an_argv_flag() {
+        // workbuddy has no top-level --model; it gets the ACP
+        // session/set_model RPC instead.
+        let mut s = spec(Adapter::AcpStdio);
+        s.id = "workbuddy".into();
+        s.model = Some("glm-5.4".into());
+        let cmd = build_command(&s, &req(Adapter::AcpStdio), "/usr/bin:/bin");
+        assert!(!args_of(&cmd).iter().any(|a| a == "--model"));
+    }
+
+    #[test]
+    fn cli_stream_model_becomes_flag() {
+        let mut s = spec(Adapter::CliStream);
+        s.model = Some("m-1".into());
+        let cmd = build_command(&s, &req(Adapter::CliStream), "/usr/bin:/bin");
+        let args = args_of(&cmd);
+        let m = args.iter().position(|a| a == "--model").expect("--model present");
+        assert_eq!(args[m + 1], "m-1");
+        assert_eq!(args.last().map(String::as_str), Some("hi"));
+    }
+
+    #[test]
+    fn custom_template_expands_resolved_model() {
+        let mut s = spec(Adapter::Custom);
+        s.args_template = vec!["-m".into(), "{{model}}".into(), "{{prompt}}".into()];
+        s.model = Some("qwen-9.5".into());
+        let cmd = build_command(&s, &req(Adapter::Custom), "/usr/bin:/bin");
+        let args = args_of(&cmd);
+        assert_eq!(args[1], "qwen-9.5");
+        assert_eq!(args[2], "hi");
     }
 }
