@@ -49,9 +49,9 @@
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.045 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
   --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.09' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.03 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23f)'/%3E%3C/svg%3E");
 
-  /* torn paper edges (seeded value noise, gentle teeth) */
-  --torn-top: polygon(0% 62%, 4% 44%, 9% 66%, 14% 38%, 19% 58%, 25% 34%, 31% 60%, 37% 40%, 43% 64%, 50% 36%, 57% 58%, 63% 42%, 69% 66%, 76% 38%, 82% 56%, 88% 40%, 94% 62%, 100% 46%, 100% 100%, 0% 100%);
-  --torn-strip: polygon(0% 58%, 6% 34%, 13% 62%, 20% 40%, 28% 66%, 36% 38%, 44% 60%, 52% 34%, 60% 58%, 68% 42%, 76% 64%, 84% 38%, 92% 56%, 100% 44%, 100% 100%, 0% 100%);
+  /* torn paper edges (seeded value noise, gentle 18px deckled teeth) */
+  --torn-top: polygon(0% 18px, 4% 8px, 9% 22px, 14% 6px, 19% 16px, 25% 4px, 31% 19px, 37% 9px, 43% 21px, 50% 6px, 57% 17px, 63% 10px, 69% 22px, 76% 7px, 82% 16px, 88% 9px, 94% 20px, 100% 12px, 100% 100%, 0% 100%);
+  --torn-strip: polygon(0% 16px, 6% 6px, 13% 19px, 20% 8px, 28% 20px, 36% 7px, 44% 17px, 52% 5px, 60% 17px, 68% 9px, 76% 20px, 84% 7px, 92% 16px, 100% 11px, 100% 100%, 0% 100%);
 
   /* ---- pet rig palettes (verbatim from rig-defaults.ts) ---- */
   --cat-coat: #F4E5CF; --cat-coat-shade: #D9BC97; --cat-belly: #FCF5E8; --cat-point: #4A3126;

@@ -124,7 +124,7 @@ button { font: inherit; }
 .hud-caret { display: inline-block; inline-size: var(--space-sm); block-size: 1.05em; background: var(--hud-pear); vertical-align: text-bottom; animation: hud-blink 1.1s steps(2, start) infinite; }
 @keyframes hud-blink { to { visibility: hidden; } }
 
-.hud-caption { margin-block-start: var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); }
+.hud-caption { position: relative; z-index: var(--z-raised); padding-inline: var(--space-md); padding-block-start: var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); }
 
 .stage-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); margin-block-start: var(--space-md); }
 .ctl-group { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
