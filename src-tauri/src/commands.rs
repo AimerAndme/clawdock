@@ -46,6 +46,8 @@ pub struct ProviderConfigItem {
     pub adapter: String,
     pub model: String,
     pub models: Vec<String>,
+    /// User overrides + dynamically detected models (merged, dedup by id).
+    pub model_options: Vec<crate::agents::models::ModelOption>,
 }
 
 #[derive(Debug, Serialize)]
@@ -163,7 +165,7 @@ pub fn provider_spec(cfg: &Config, id: &str) -> Result<ProviderSpec, String> {
                 vec![],
                 p.enabled,
                 p.model.clone(),
-                crate::config::effective_models(id, &p.models),
+                p.models.clone(),
             )
         };
     if !enabled {
@@ -211,7 +213,8 @@ fn build_config_view(app: &AppHandle, cfg: &Config) -> AppConfigView {
                 bin: p.bin.clone(),
                 adapter: p.adapter.clone(),
                 model: p.model.clone(),
-                models: crate::config::effective_models(id, &p.models),
+                models: p.models.clone(),
+                model_options: crate::agents::models::merged_model_options(id, &p.models),
             })
         })
         .collect();
@@ -477,16 +480,22 @@ pub fn feed_files(paths: Vec<String>) -> FeedContext {
 
 #[tauri::command]
 pub fn get_provider_statuses(state: State<'_, Arc<AppState>>) -> Vec<crate::agents::ProviderStatus> {
-    let cfg = state.config_snapshot();
+    all_provider_statuses(&state.config_snapshot())
+}
+
+/// Status list for every known provider: resolved path, version probe and
+/// the merged (user overrides + cached probes) model options.
+fn all_provider_statuses(cfg: &Config) -> Vec<crate::agents::ProviderStatus> {
     let mut out = Vec::new();
     for id in ["cc", "codex", "antigravity", "workbuddy"] {
-        match provider_spec(&cfg, id) {
+        match provider_spec(cfg, id) {
             Ok(spec) => {
                 let enabled = cfg.provider(id).map(|p| p.enabled).unwrap_or(false);
                 out.push(crate::agents::provider_status(&spec, enabled));
             }
             Err(err) => {
                 let pc = cfg.provider(id);
+                let configured = pc.map(|p| p.models.clone()).unwrap_or_default();
                 out.push(crate::agents::ProviderStatus {
                     id: id.to_string(),
                     enabled: pc.map(|p| p.enabled).unwrap_or(false),
@@ -497,20 +506,71 @@ pub fn get_provider_statuses(state: State<'_, Arc<AppState>>) -> Vec<crate::agen
                     readonly_args: pc.map(|p| p.readonly_args.clone()).unwrap_or_default(),
                     version: Some(err),
                     model: pc.map(|p| p.model.clone()).unwrap_or_default(),
-                    models: crate::config::effective_models(
-                        id,
-                        &pc.map(|p| p.models.clone()).unwrap_or_default(),
-                    ),
+                    models: configured.clone(),
+                    model_options: crate::agents::models::merged_model_options(id, &configured),
                 })
             }
         }
     }
     if cfg.custom_provider().enabled {
-        if let Ok(spec) = provider_spec(&cfg, "custom") {
+        if let Ok(spec) = provider_spec(cfg, "custom") {
             out.push(crate::agents::provider_status(&spec, true));
         }
     }
     out
+}
+
+/// Re-probe model lists. `Some(id)` refreshes a single CLI; `None` refreshes
+/// every enabled CLI present on this machine (probes run in parallel, each
+/// bounded by [`crate::agents::models::PROBE_TIMEOUT`]). Fresh results land
+/// in `~/.pet-agent/models-cache.json` and the status list is returned.
+#[tauri::command]
+pub async fn refresh_provider_models(
+    state: State<'_, Arc<AppState>>,
+    provider_id: Option<String>,
+) -> Result<Vec<crate::agents::ProviderStatus>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let cfg = state.config_snapshot();
+        let ids: Vec<String> = match provider_id {
+            Some(id) => {
+                // validate early so a typo surfaces instead of a silent no-op
+                provider_spec(&cfg, &id)?;
+                vec![id]
+            }
+            None => ["cc", "codex", "antigravity", "workbuddy"]
+                .into_iter()
+                .filter(|id| provider_spec(&cfg, id).is_ok())
+                .map(|id| id.to_string())
+                .collect(),
+        };
+        let path_string = crate::pathenv::child_path_string(&cfg.path_extra);
+        let probed: Vec<(String, Vec<crate::agents::models::ModelOption>)> =
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = ids
+                    .iter()
+                    .map(|id| {
+                        let spec = provider_spec(&cfg, id);
+                        let path_string = path_string.as_str();
+                        scope.spawn(move || {
+                            let models = spec
+                                .map(|s| crate::agents::models::detect_provider_models(&s, path_string))
+                                .unwrap_or_default();
+                            (id.clone(), models)
+                        })
+                    })
+                    .collect();
+                handles.into_iter().filter_map(|h| h.join().ok()).collect()
+            });
+        for (id, models) in probed {
+            if !models.is_empty() {
+                crate::agents::models::store_cache(&id, &models);
+            }
+        }
+        Ok(all_provider_statuses(&cfg))
+    })
+    .await
+    .map_err(|e| format!("任务调度失败: {e}"))?
 }
 
 #[tauri::command]

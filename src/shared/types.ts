@@ -143,6 +143,12 @@ export type Adapter =
   | 'cli-stream'
   | 'custom';
 
+/** One switchable model: hand-written in config.toml or dynamically probed. */
+export interface ModelOption {
+  id: string;
+  label: string;
+}
+
 export interface ProviderStatus {
   id: string;
   enabled: boolean;
@@ -154,8 +160,10 @@ export interface ProviderStatus {
   readonly_args: string[];
   /** Selected model; `''` follows the CLI's own default. */
   model: string;
-  /** Preset model list for the quick switcher. */
+  /** Hand-written model ids from config.toml. */
   models: string[];
+  /** User overrides + dynamically detected models (merged, dedup by id). */
+  model_options: ModelOption[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -270,6 +278,8 @@ export interface ProviderConfigItem {
   adapter: string;
   model: string;
   models: string[];
+  /** User overrides + dynamically detected models (merged, dedup by id). */
+  model_options: ModelOption[];
 }
 
 /** Flat mirror of the Rust `AppConfigView` command return. */

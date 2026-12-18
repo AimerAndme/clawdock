@@ -51,7 +51,7 @@ export function SettingsView({
   providers: ProviderStatus[];
   onSave: (patch: SettingsUpdate) => Promise<void>;
   onOpenConfig: () => void;
-  onRefreshProviders: () => void;
+  onRefreshProviders: () => void | Promise<void>;
 }) {
   const [activePet, setActivePet] = useState(config.active_pet);
   const [eyeTracking, setEyeTracking] = useState(config.eye_tracking);
@@ -63,6 +63,7 @@ export function SettingsView({
   const [mcpPort, setMcpPort] = useState(String(config.mcp_port));
   const [providerRows, setProviderRows] = useState<ProviderConfigItem[]>(config.providers);
   const [saving, setSaving] = useState(false);
+  const [probing, setProbing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -212,9 +213,20 @@ export function SettingsView({
       <section class="set-group">
         <div class="set-group-head">
           <span class="set-group-title">Agent CLI</span>
-          <button class="link-btn" onClick={onRefreshProviders}>
+          <button
+            class={`link-btn ${probing ? 'is-loading' : ''}`}
+            disabled={probing}
+            title="重新检测 CLI 并刷新各 Agent 的本机模型列表"
+            onClick={() => {
+              if (probing) return;
+              setProbing(true);
+              void Promise.resolve(onRefreshProviders())
+                .catch((err) => setError(String(err)))
+                .finally(() => setProbing(false));
+            }}
+          >
             <IconRefresh size={11} />
-            重新检测
+            {probing ? '探测中…' : '重新检测'}
           </button>
         </div>
 
@@ -283,8 +295,10 @@ export function SettingsView({
                   }}
                 />
                 <datalist id={`model-presets-${p.id}`}>
-                  {p.models.map((m) => (
-                    <option key={m} value={m} />
+                  {p.model_options.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label !== o.id ? o.label : null}
+                    </option>
                   ))}
                 </datalist>
               </div>

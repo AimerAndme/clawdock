@@ -4,7 +4,7 @@
  * same CLI conversation continues across turns.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AttachmentInfo, ChatMessage, ProviderStatus } from '../../shared/types';
+import type { AttachmentInfo, ChatMessage, ModelOption, ProviderStatus } from '../../shared/types';
 import { Markdown } from './Markdown';
 import {
   IconActivity,
@@ -13,6 +13,7 @@ import {
   IconCheck,
   IconChevronDown,
   IconLock,
+  IconRefresh,
   IconRotate,
   IconStop,
   KIND_ICON,
@@ -131,18 +132,23 @@ export function ChatView({
   );
 }
 
-/** Compact model quick-switcher for the status bar: presets, CLI default and
- * a one-line custom input, persisted through `set_provider_model`. */
+/** Compact model quick-switcher for the status bar: dynamically detected
+ * options (user overrides first), CLI default, a one-line custom input and a
+ * restrained refresh action — persisted through `set_provider_model`. */
 function ModelSwitch({
   providerId,
   model,
-  models,
+  modelOptions,
   onSetModel,
+  onRefreshModels,
+  refreshingModels,
 }: {
   providerId: string;
   model: string;
-  models: string[];
+  modelOptions: ModelOption[];
   onSetModel: (model: string) => void;
+  onRefreshModels: () => void;
+  refreshingModels: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
@@ -163,9 +169,13 @@ function ModelSwitch({
     onSetModel(m);
   };
 
-  const options: Array<{ value: string; label: string }> = [
-    { value: '', label: '默认（跟随 CLI）' },
-    ...models.map((m) => ({ value: m, label: m })),
+  const options: Array<{ value: string; label: string; id: string | null }> = [
+    { value: '', label: '默认（跟随 CLI）', id: null },
+    ...modelOptions.map((m) => ({
+      value: m.id,
+      label: m.label,
+      id: m.label === m.id ? null : m.id,
+    })),
   ];
 
   return (
@@ -182,6 +192,15 @@ function ModelSwitch({
       </button>
       {open && (
         <span class="model-pop" role="menu" aria-label="模型选择">
+          <button
+            class={`model-refresh ${refreshingModels ? 'is-loading' : ''}`}
+            title="重新探测本机可用模型"
+            disabled={refreshingModels}
+            onClick={() => onRefreshModels()}
+          >
+            <IconRefresh size={11} />
+            {refreshingModels ? '探测中…' : '刷新模型'}
+          </button>
           {options.map((o) => {
             const active = o.value === model;
             return (
@@ -195,9 +214,13 @@ function ModelSwitch({
               >
                 <span class="model-item-check">{active && <IconCheck size={11} />}</span>
                 <span class="model-item-label">{o.label}</span>
+                {o.id && <span class="model-item-id">{o.id}</span>}
               </button>
             );
           })}
+          {modelOptions.length === 0 && !refreshingModels && (
+            <span class="model-empty">未探测到模型列表，可点击上方按钮刷新</span>
+          )}
           <span class="model-custom">
             <input
               class="model-custom-input"
@@ -227,8 +250,10 @@ export function StatusBar(props: {
   providers: ProviderStatus[];
   onSwitchProvider: (id: string) => void;
   model: string;
-  models: string[];
+  modelOptions: ModelOption[];
   onSetModel: (model: string) => void;
+  onRefreshModels: () => void;
+  refreshingModels: boolean;
   streaming: boolean;
   onStop: () => void;
   cwd: string | null;
@@ -259,8 +284,10 @@ export function StatusBar(props: {
       <ModelSwitch
         providerId={props.providerId}
         model={props.model}
-        models={props.models}
+        modelOptions={props.modelOptions}
         onSetModel={props.onSetModel}
+        onRefreshModels={props.onRefreshModels}
+        refreshingModels={props.refreshingModels}
       />
       <span class="pill" title="MVP 锁定只读策略，不会写入任何文件">
         <IconLock size={11} />

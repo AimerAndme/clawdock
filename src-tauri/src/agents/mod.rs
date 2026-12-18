@@ -9,6 +9,7 @@ pub mod acp;
 pub mod claude;
 pub mod codex;
 pub mod custom;
+pub mod models;
 pub mod proc;
 pub mod types;
 
@@ -41,7 +42,7 @@ pub struct ProviderSpec {
     pub path_extra: Vec<String>,
     /// Provider-level model from config.toml (`None` = follow CLI default).
     pub model: Option<String>,
-    /// Preset model list for the HUD quick switcher.
+    /// Hand-written model ids from config.toml; dynamic probes merge after.
     pub models: Vec<String>,
 }
 
@@ -58,6 +59,8 @@ pub struct ProviderStatus {
     pub version: Option<String>,
     pub model: String,
     pub models: Vec<String>,
+    /// User overrides + dynamically detected models (merged, dedup by id).
+    pub model_options: Vec<models::ModelOption>,
 }
 
 /// Probe `<bin> --version` with a hard timeout; availability comes from PATH
@@ -97,6 +100,7 @@ pub fn provider_status(spec: &ProviderSpec, enabled: bool) -> ProviderStatus {
         version,
         model: spec.model.clone().unwrap_or_default(),
         models: spec.models.clone(),
+        model_options: models::merged_model_options(&spec.id, &spec.models),
     }
 }
 

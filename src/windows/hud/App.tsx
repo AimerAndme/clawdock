@@ -278,6 +278,26 @@ export function App() {
     [providerId, pushSystem],
   );
 
+  /* ---------------- dynamic model refresh ---------------- */
+  const [refreshingModels, setRefreshingModels] = useState(false);
+  const refreshModels = useCallback(
+    async (pid: string | null) => {
+      if (refreshingModels) return;
+      setRefreshingModels(true);
+      try {
+        const statuses = await api.refreshProviderModels(pid ?? providerId);
+        setProviders(statuses);
+        setToast('模型列表已刷新');
+        setTimeout(() => setToast(null), 1500);
+      } catch (err) {
+        pushSystem(`刷新模型列表失败：${String(err)}`);
+      } finally {
+        setRefreshingModels(false);
+      }
+    },
+    [refreshingModels, providerId, pushSystem],
+  );
+
   const newSession = useCallback(() => {
     sessionRef.current = { id: null, externalSid: null };
     pushSystem('已开启新会话，下一次提问不再复用上下文');
@@ -337,7 +357,7 @@ export function App() {
             [
               '/t <内容>      添加待办（/t 直接回车打开清单）',
               '/r <时间> <内容>  提醒：25m、2h、17:30 或 daily 09:00',
-              '/model [名称]  查看/切换当前 Agent 模型（default 恢复默认）',
+              '/model [名称]  查看/切换当前 Agent 模型（refresh 刷新列表，default 恢复默认）',
               '/settings      打开设置面板（/config 同效）',
               '/doctor        环境自检（PATH / CLI / SQLite / 更新源）',
               '/update        检查并安装更新',
@@ -380,12 +400,17 @@ export function App() {
           if (!name) {
             const lines = [
               `Agent ${providerId} 当前模型：${cur || '默认（跟随 CLI 配置）'}`,
-              ...(st?.models ?? []).map((m) => `${m === cur ? '●' : '○'} ${m}`),
-              '用法：/model <名称> 立即切换 · /model default 恢复默认',
+              ...(st?.model_options ?? []).map(
+                (o) =>
+                  `${o.id === cur ? '●' : '○'} ${o.label !== o.id ? `${o.label} (${o.id})` : o.id}`,
+              ),
+              '用法：/model <名称> 立即切换 · /model refresh 刷新本机模型列表 · /model default 恢复默认',
             ];
             pushSystem(lines.join('\n'));
           } else if (name === 'default') {
             setModel('');
+          } else if (name === 'refresh') {
+            void refreshModels(providerId);
           } else {
             setModel(name);
           }
@@ -399,7 +424,7 @@ export function App() {
       });
       if (!handled) pushSystem(`未知指令，/help 查看全部`);
     },
-    [send, feed, newSession, providers, providerId, setModel, pushSystem, refreshTasks, runUpdate],
+    [send, feed, newSession, providers, providerId, setModel, refreshModels, pushSystem, refreshTasks, runUpdate],
   );
 
   /* ---------------- keyboard contract ---------------- */
@@ -619,10 +644,16 @@ export function App() {
             providers={providers}
             onSave={saveSettings}
             onOpenConfig={() => void api.openConfigFile()}
-            onRefreshProviders={() => {
-              void api.getProviderStatuses().then(setProviders);
-              setToast('已重新检测 CLI');
-              setTimeout(() => setToast(null), 1200);
+            onRefreshProviders={async () => {
+              try {
+                const statuses = await api.refreshProviderModels(null);
+                setProviders(statuses);
+                setConfig(await api.getAppConfig());
+                setToast('已重新检测 CLI 与模型列表');
+              } catch (err) {
+                setToast(`检测失败：${String(err)}`);
+              }
+              setTimeout(() => setToast(null), 1500);
             }}
           />
         ) : (
@@ -634,8 +665,10 @@ export function App() {
         providers={providers}
         onSwitchProvider={setProviderId}
         model={providers.find((p) => p.id === providerId)?.model ?? ''}
-        models={providers.find((p) => p.id === providerId)?.models ?? []}
+        modelOptions={providers.find((p) => p.id === providerId)?.model_options ?? []}
         onSetModel={setModel}
+        onRefreshModels={() => void refreshModels(providerId)}
+        refreshingModels={refreshingModels}
         streaming={streaming}
         onStop={stop}
         cwd={feed?.cwd ?? null}

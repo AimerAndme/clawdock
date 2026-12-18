@@ -81,6 +81,7 @@ pub fn run() {
             commands::set_active_pet,
             commands::install_petpack,
             commands::get_provider_statuses,
+            commands::refresh_provider_models,
             commands::feed_files,
             commands::send_prompt,
             commands::abort_session,
@@ -132,6 +133,25 @@ pub fn run() {
 
             // -- sensor bus ----------------------------------------------
             sensors::spawn(handle.clone());
+
+            // -- background model discovery (cold caches only) ------------
+            // The HUD reads the disk cache with zero latency; any provider
+            // without a cached entry is probed once in the background.
+            let probe_state = app_state.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                let cfg = probe_state.config_snapshot();
+                let path_string = crate::pathenv::child_path_string(&cfg.path_extra);
+                for id in ["cc", "codex", "antigravity", "workbuddy"] {
+                    let Ok(spec) = crate::commands::provider_spec(&cfg, id) else { continue };
+                    if crate::agents::models::cached_models(id).is_some() {
+                        continue;
+                    }
+                    let found = crate::agents::models::detect_provider_models(&spec, &path_string);
+                    if !found.is_empty() {
+                        crate::agents::models::store_cache(id, &found);
+                    }
+                }
+            });
 
             // -- reminder scheduler --------------------------------------
             let tx = tasks::reminders::spawn(db.clone(), handle.clone());

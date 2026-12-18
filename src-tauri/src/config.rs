@@ -95,7 +95,7 @@ pub struct Providers {
 }
 
 fn default_cc_provider() -> ProviderCfg {
-    let mut p = ProviderCfg::new(
+    ProviderCfg::new(
         "claude",
         "claude-stream-json",
         &[
@@ -111,61 +111,23 @@ fn default_cc_provider() -> ProviderCfg {
             "--permission-mode",
             "plan",
         ],
-    );
-    p.models = preset_models("cc");
-    p
+    )
 }
 
 fn default_codex_provider() -> ProviderCfg {
-    let mut p = ProviderCfg::new(
+    ProviderCfg::new(
         "codex",
         "codex-jsonl",
         &["exec", "--sandbox", "read-only", "--json"],
-    );
-    p.models = preset_models("codex");
-    p
+    )
 }
 
 fn default_antigravity_provider() -> ProviderCfg {
-    let mut p = ProviderCfg::new("agy", "acp-stdio", &["acp"]);
-    p.models = preset_models("antigravity");
-    p
+    ProviderCfg::new("agy", "acp-stdio", &["acp"])
 }
 
 fn default_workbuddy_provider() -> ProviderCfg {
-    let mut p = ProviderCfg::new("workbuddy", "acp-stdio", &["acp"]);
-    p.models = preset_models("workbuddy");
-    p
-}
-
-/// Curated model presets per provider id — quick picks for the HUD switcher.
-/// Users can still type any model id; the list is only a convenience.
-pub fn preset_models(id: &str) -> Vec<String> {
-    let list: &[&str] = match id {
-        "cc" => &[
-            "sonnet",
-            "opus",
-            "haiku",
-            "claude-sonnet-4-6",
-            "claude-opus-4-6",
-        ],
-        "codex" => &["gpt-5.4", "gpt-5.3-codex", "o3", "o4-mini"],
-        "antigravity" => &["gemini-2.5-pro", "gemini-2.5-flash", "claude-sonnet-4-6"],
-        "workbuddy" => &["glm-5.4", "minimax-m4", "deepseek-v4.1-flash"],
-        _ => &[],
-    };
-    list.iter().map(|s| s.to_string()).collect()
-}
-
-/// The preset list exposed to the UI: a hand-written (possibly empty) TOML
-/// `models` array wins; otherwise fall back to the curated defaults so
-/// configs written before the field existed still offer quick picks.
-pub fn effective_models(id: &str, configured: &[String]) -> Vec<String> {
-    if configured.is_empty() {
-        preset_models(id)
-    } else {
-        configured.to_vec()
-    }
+    ProviderCfg::new("workbuddy", "acp-stdio", &["acp"])
 }
 
 impl Default for Providers {
@@ -191,7 +153,9 @@ pub struct ProviderCfg {
     pub extra_args: Vec<String>,
     /// Selected model; `""` follows the CLI's own default configuration.
     pub model: String,
-    /// Optional preset list powering the HUD quick switcher.
+    /// Optional hand-written model ids for the HUD quick switcher. These
+    /// always merge ahead of dynamically detected models; empty is normal —
+    /// detection fills the list from the CLI itself.
     pub models: Vec<String>,
 }
 
@@ -225,7 +189,7 @@ pub struct CustomProviderCfg {
     pub args_template: Vec<String>,
     /// Selected model injected into `{{model}}`; `""` leaves it empty.
     pub model: String,
-    /// Optional preset list powering the HUD quick switcher.
+    /// Optional hand-written model ids for the HUD quick switcher.
     pub models: Vec<String>,
 }
 
@@ -340,25 +304,6 @@ impl Config {
     pub fn custom_provider(&self) -> &CustomProviderCfg {
         &self.agents.providers.custom
     }
-
-    /// Fill empty per-provider `models` lists with the curated presets so a
-    /// config written before this field existed still shows quick picks.
-    /// Hand-written lists are never touched.
-    pub fn fill_preset_models(&mut self) {
-        let p = &mut self.agents.providers;
-        if p.cc.models.is_empty() {
-            p.cc.models = preset_models("cc");
-        }
-        if p.codex.models.is_empty() {
-            p.codex.models = preset_models("codex");
-        }
-        if p.antigravity.models.is_empty() {
-            p.antigravity.models = preset_models("antigravity");
-        }
-        if p.workbuddy.models.is_empty() {
-            p.workbuddy.models = preset_models("workbuddy");
-        }
-    }
 }
 
 /// `$HOME/.pet-agent`, plus the standard sub-paths.
@@ -413,10 +358,7 @@ pub fn load_or_init() -> Config {
     let path = &dirs.config;
     match std::fs::read_to_string(path) {
         Ok(raw) => match toml::from_str::<Config>(&raw) {
-            Ok(mut cfg) => {
-                cfg.fill_preset_models();
-                cfg
-            }
+            Ok(cfg) => cfg,
             Err(err) => {
                 tracing::warn!("config.toml parse error ({err}); falling back to defaults");
                 Config::default()
@@ -650,9 +592,10 @@ prompt = "review the diff"
     }
 
     #[test]
-    fn model_fields_default_and_backfill_presets() {
+    fn model_fields_default_empty_and_no_preset_injection() {
         // A config written before `model`/`models` existed: both default to
-        // empty, and the curated presets are filled in on demand.
+        // empty. No curated preset list is ever force-injected — the HUD list
+        // comes from dynamic detection plus the user's hand-written entries.
         let raw = r#"
 [agents.providers.cc]
 enabled = true
@@ -665,18 +608,28 @@ bin = "codex"
 adapter = "codex-jsonl"
 model = "gpt-5.4"
 "#;
-        let mut cfg: Config = toml::from_str(raw).expect("old config must parse");
+        let cfg: Config = toml::from_str(raw).expect("old config must parse");
         assert_eq!(cfg.agents.providers.cc.model, "");
         assert!(cfg.agents.providers.cc.models.is_empty());
         assert_eq!(cfg.agents.providers.codex.model, "gpt-5.4");
+        assert!(cfg.agents.providers.codex.models.is_empty());
 
-        cfg.fill_preset_models();
-        assert!(cfg.agents.providers.cc.models.contains(&"sonnet".to_string()));
-        assert!(cfg.agents.providers.codex.models.contains(&"o3".to_string()));
+        // Default providers carry no fake lists either.
+        let fresh = default_config();
+        assert!(fresh.agents.providers.cc.models.is_empty());
+        assert!(fresh.agents.providers.codex.models.is_empty());
+        assert!(fresh.agents.providers.antigravity.models.is_empty());
+        assert!(fresh.agents.providers.workbuddy.models.is_empty());
 
-        // A hand-written models list always wins over the presets.
-        cfg.agents.providers.cc.models = vec!["my-model".into()];
-        cfg.fill_preset_models();
+        // Hand-written models survive a round-trip untouched.
+        let with_list = r#"
+[agents.providers.cc]
+enabled = true
+bin = "claude"
+adapter = "claude-stream-json"
+models = ["my-model"]
+"#;
+        let cfg: Config = toml::from_str(with_list).unwrap();
         assert_eq!(cfg.agents.providers.cc.models, vec!["my-model".to_string()]);
     }
 

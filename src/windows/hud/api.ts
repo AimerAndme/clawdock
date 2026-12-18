@@ -49,6 +49,8 @@ export const api = {
   setActivePet: (petId: string) => invoke<PetInfo>('set_active_pet', { petId }),
   installPetpack: (path: string) => invoke<PetInfo>('install_petpack', { path }),
   getProviderStatuses: () => invoke<ProviderStatus[]>('get_provider_statuses'),
+  refreshProviderModels: (providerId: string | null) =>
+    invoke<ProviderStatus[]>('refresh_provider_models', { providerId }),
   feedFiles: (paths: string[]) => invoke<FeedContext>('feed_files', { paths }),
   sendPrompt: (req: PromptPayload, onEvent: (ev: AgentStreamEvent) => void) => {
     const channel = new Channel<AgentStreamEvent>();
